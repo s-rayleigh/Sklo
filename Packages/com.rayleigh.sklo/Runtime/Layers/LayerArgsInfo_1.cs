@@ -1,5 +1,3 @@
-using System;
-
 namespace Rayleigh.Sklo.Layers
 {
     /// <summary>

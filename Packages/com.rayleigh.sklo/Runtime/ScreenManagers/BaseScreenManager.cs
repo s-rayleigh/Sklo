@@ -1,547 +1,239 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
-using System.Linq;
+using System.Runtime.ExceptionServices;
 using Rayleigh.Sklo.Layers;
 using Rayleigh.Sklo.LayerViews.Providers;
+using Rayleigh.Sklo.ScreenGroups;
+using Rayleigh.Sklo.ScreenGroups.Queues;
 using Rayleigh.Sklo.Screens;
 using UnityEngine;
 using UnityEngine.Pool;
-using Object = UnityEngine.Object;
-using Screen = Rayleigh.Sklo.Screens.Screen;
 
 namespace Rayleigh.Sklo.ScreenManagers
 {
+    /// <summary>
+    /// Creates screen groups and keeps them in z-order. Screens are shown and hidden through the groups.
+    /// </summary>
     public abstract class BaseScreenManager : IDisposable
     {
-        private static ulong _lastOperationId;
+        /// <summary>
+        /// Groups in z-order, back to front. Matches the order of their containers.
+        /// </summary>
+        private readonly List<BaseScreenGroup> _groups = new();
 
-        private static ulong GetOperationId()
-        {
-            unchecked
-            {
-                return _lastOperationId += 1u;
-            }
-        }
+        private bool _disposed;
 
-        protected interface IOperation : IDisposable
-        {
-            ulong OperationId { get; }
-        }
-        
-        protected struct BeginToggleResult : IOperation
-        {
-            /// <summary>
-            /// Represents the unique identifier, used for layer manager to distinguish between different operations
-            /// while using operation recursion.
-            /// </summary>
-            public ulong OperationId { get; set; }
-            
-            [MaybeNull]
-            public BaseScreen ScreenToShow { get; set; }
-            
-            [MaybeNull]
-            public BaseScreen ScreenToHide { get; set; }
-            
-            [MaybeNull]
-            public HashSet<BaseScreenLayer> LayersToShow { get; set; }
-            
-            [MaybeNull]
-            public HashSet<BaseScreenLayer> LayersToHide { get; set; }
-            
-            public IEnumerable<BaseScreenLayer> GetTransitionalLayers()
-            {
-                if (LayersToShow is null || LayersToHide is null)
-                    return Enumerable.Empty<BaseScreenLayer>();
-                // NOTE: we are comparing by an object reference,
-                // and only transitional layers can move from the one screen to another,
-                // so it is safe to assume that transitional layers are the ones that in the both
-                // collections: layers to hide and layers to show.
-                return LayersToHide.Intersect(LayersToShow);
-            }
+        /// <summary>
+        /// Default layer view provider of the groups.
+        /// </summary>
+        internal ILayerViewProvider LayerViewProvider { get; }
 
-            public void Dispose()
-            {
-                if (LayersToHide is not null)
-                    HashSetPool<BaseScreenLayer>.Release(LayersToHide);
-                if (LayersToShow is not null)
-                    HashSetPool<BaseScreenLayer>.Release(LayersToShow);
-                LayersToHide = null;
-                LayersToShow = null;
-                ScreenToShow = null;
-                ScreenToHide = null;
-            }
-        }
+        /// <summary>
+        /// Parent of the group containers.
+        /// </summary>
+        internal RectTransform ViewsParent { get; }
 
-        protected readonly struct BeginProcessResult : IOperation
-        {
-            public ulong OperationId { get; }
-            
-            public BaseScreen Screen { get; }
-            
-            public HashSet<BaseScreenLayer> LayersToProcess { get; }
+        /// <summary>
+        /// Groups in z-order, back to front.
+        /// </summary>
+        public IReadOnlyList<IScreenGroup> Groups => _groups;
 
-            /// <summary>
-            /// Indicates whether the current process involves hiding a screen.
-            /// </summary>
-            public bool Hiding { get; }
-
-            public BeginProcessResult(BaseScreen screen, bool hiding)
-            {
-                OperationId = GetOperationId();
-                Screen = screen;
-                LayersToProcess = HashSetPool<BaseScreenLayer>.Get();
-                Hiding = hiding;
-            }
-
-            public void Dispose() => HashSetPool<BaseScreenLayer>.Release(LayersToProcess);
-        }
-
-        private readonly LayerManager _layerManager;
-        private readonly Stack<BaseScreen> _historyStack;
-        private readonly List<BaseScreen> _overlayScreens;
-        private readonly RectTransform _mainParent;
-        private readonly RectTransform _modalParent;
-        private readonly RectTransform _overlayParent;
-        
-        private bool _screenProcessBegun;
-        
-        [MaybeNull]
-        public BaseScreen MainScreen { get; private set; }
-
-        public bool MainDisplayed => MainScreen is not null;
-        
-        public BaseScreen ModalScreen { get; private set; }
-
-        public bool ModalDisplayed => ModalScreen is not null;
-        
-        public IReadOnlyList<BaseScreen> OverlayScreens => _overlayScreens;
-
+        /// <summary>
+        /// All displayed screens of all groups, in z-order.
+        /// </summary>
         public IEnumerable<BaseScreen> DisplayedScreens
         {
             get
             {
-                // TODO: optimize: custom enumerator.
-                if (MainScreen is not null)
-                    yield return MainScreen;
-                if (ModalScreen is not null)
-                    yield return ModalScreen;
-                foreach (var overlayScreen in OverlayScreens)
-                    yield return overlayScreen;
+                for (var i = 0; i < _groups.Count; i++)
+                {
+                    var screens = _groups[i].Screens;
+                    for (var j = 0; j < screens.Count; j++)
+                        yield return screens[j];
+                }
             }
         }
-        
+
         #region Events
-        
-        public event Action<BaseScreenLayer, DisplayType> BeforeLayerShow;
-        
-        public event Action<BaseScreenLayer, DisplayType> BeforeLayerHide;
 
-        public event Action<BaseScreen, DisplayType> BeforeScreenShow;
+        public event Action<BaseScreenLayer, IScreenGroup> BeforeLayerShow;
+        public event Action<BaseScreenLayer, IScreenGroup> AfterLayerShow;
+        public event Action<BaseScreenLayer, IScreenGroup> BeforeLayerHide;
+        public event Action<BaseScreenLayer, IScreenGroup> AfterLayerHide;
+        public event Action<BaseScreen, IScreenGroup> BeforeScreenShow;
+        public event Action<BaseScreen, IScreenGroup> AfterScreenShow;
+        public event Action<BaseScreen, IScreenGroup> BeforeScreenHide;
+        public event Action<BaseScreen, IScreenGroup> AfterScreenHide;
 
-        public event Action<BaseScreen, DisplayType> AfterScreenShow; 
+        internal void RaiseBeforeLayerShow(BaseScreenLayer layer, IScreenGroup group) =>
+            BeforeLayerShow?.Invoke(layer, group);
 
-        public event Action<BaseScreen, DisplayType> BeforeScreenHide;
+        internal void RaiseAfterLayerShow(BaseScreenLayer layer, IScreenGroup group) =>
+            AfterLayerShow?.Invoke(layer, group);
 
-        public event Action<BaseScreen, DisplayType> AfterScreenHide; 
-        
+        internal void RaiseBeforeLayerHide(BaseScreenLayer layer, IScreenGroup group) =>
+            BeforeLayerHide?.Invoke(layer, group);
+
+        internal void RaiseAfterLayerHide(BaseScreenLayer layer, IScreenGroup group) =>
+            AfterLayerHide?.Invoke(layer, group);
+
+        internal void RaiseBeforeScreenShow(BaseScreen screen, IScreenGroup group) =>
+            BeforeScreenShow?.Invoke(screen, group);
+
+        internal void RaiseAfterScreenShow(BaseScreen screen, IScreenGroup group) =>
+            AfterScreenShow?.Invoke(screen, group);
+
+        internal void RaiseBeforeScreenHide(BaseScreen screen, IScreenGroup group) =>
+            BeforeScreenHide?.Invoke(screen, group);
+
+        internal void RaiseAfterScreenHide(BaseScreen screen, IScreenGroup group) =>
+            AfterScreenHide?.Invoke(screen, group);
+
         #endregion Events
 
-        public BaseScreenManager(ILayerViewProvider layerViewProvider, RectTransform viewsParent)
+        protected BaseScreenManager(ILayerViewProvider layerViewProvider, RectTransform viewsParent)
         {
-            if (layerViewProvider is null)
-                throw new ArgumentNullException(nameof(layerViewProvider));
-            if (viewsParent is null)
-                throw new ArgumentNullException(nameof(viewsParent));
-            
-            _layerManager = new LayerManager(layerViewProvider);
-            _historyStack = new Stack<BaseScreen>();
-            _overlayScreens = new List<BaseScreen>();
-            
-            _mainParent = CreateScreenParentObj("MainScreen", viewsParent);
-            _modalParent = CreateScreenParentObj("ModalScreen", viewsParent);
-            _overlayParent = CreateScreenParentObj("OverlayScreens", viewsParent);
-        }
-
-        private static RectTransform CreateScreenParentObj(string name, Transform parent)
-        {
-            var rectTransform = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
-            rectTransform.SetParent(parent, false);
-            rectTransform.anchorMin = Vector2.zero;
-            rectTransform.anchorMax = Vector2.one;
-            rectTransform.offsetMin = Vector2.zero;
-            rectTransform.offsetMax = Vector2.zero;
-            return rectTransform;
+            LayerViewProvider = layerViewProvider ?? throw new ArgumentNullException(nameof(layerViewProvider));
+            ViewsParent = viewsParent ?? throw new ArgumentNullException(nameof(viewsParent));
         }
 
         /// <summary>
-        /// Creates a screen and passes it the arguments it is shown with.
+        /// Creates a group, places it in z-order and registers the groups it blocks.
+        /// Arguments are validated before the group and its container are created.
         /// </summary>
-        protected static T CreateScreen<T, TArgs>(TArgs args) where T : BaseScreen, IScreenWithArgs<TArgs>, new()
+        internal TGroup AddGroup<TGroup>(Func<TGroup> factory, GroupOrderingOptions ordering,
+            IEnumerable<BaseScreenGroup> blocks) where TGroup : BaseScreenGroup
         {
-            var screen = new T();
+            ThrowIfDisposed();
 
-            if (screen is not IScreenArgsReceiver<TArgs> receiver)
+            var index = GetInsertIndex(ordering);
+
+            using var _ = ListPool<BaseScreenGroup>.Get(out var blockedGroups);
+            if (blocks is not null)
             {
-                throw new InvalidOperationException(
-                    $"Screen '{typeof(T).Name}' cannot receive arguments. Inherit a screen base class with " +
-                    $"arguments instead of implementing '{nameof(IScreenWithArgs<TArgs>)}' directly.");
-            }
-
-            receiver.SetArgs(args);
-            return screen;
-        }
-
-        private static void ThrowIfArgsMissing([MaybeNull] BaseScreen screen)
-        {
-            if (screen is IScreenArgsReceiver { HasArgs: false })
-            {
-                throw new InvalidOperationException(
-                    $"Screen '{screen.GetType().Name}' requires arguments." +
-                    " Show it with an overload that accepts arguments.");
-            }
-        }
-
-        private RectTransform GetParentObj(DisplayType displayType) => displayType switch
-        {
-            DisplayType.Main => _mainParent,
-            DisplayType.Modal => _modalParent,
-            DisplayType.Overlay => _overlayParent,
-            _ => throw new ArgumentOutOfRangeException(nameof(displayType), displayType, "Specify valid display type.")
-        };
-
-        private void BeginShowScreenInternal(BaseScreen screen, HashSet<BaseScreenLayer> layersToShow,
-            DisplayType displayType, ulong opId)
-        {
-            screen.DisplayType = displayType;
-            
-            var parentObj = GetParentObj(displayType);
-            if (displayType is DisplayType.Overlay)
-                parentObj = CreateScreenParentObj(screen.GetType().Name, parentObj);
-            
-            using var _ = ListPool<PendingLayerArgs>.Get(out var pendingLayerArgs);
-            screen.Compose(_layerManager, layersToShow, pendingLayerArgs, parentObj, opId);
-
-            foreach (var layer in layersToShow)
-            {
-                layer.DisplayType = displayType;
-                screen.InternalLayers.Add(layer.GetType(), layer);
-            }
-
-            if (BeforeLayerShow is not null)
-            {
-                foreach (var layer in layersToShow)
-                    BeforeLayerShow(layer, displayType);
-            }
-            
-            // Layers are fully initialized at this point, so they can receive their arguments.
-            for (var i = 0; i < pendingLayerArgs.Count; i++)
-                pendingLayerArgs[i].Apply();
-            
-            BeforeScreenShow?.Invoke(screen, displayType);
-        }
-
-        private void BeginHideScreenInternal(BaseScreen screen, HashSet<BaseScreenLayer> layersToHide,
-            DisplayType displayType, ulong opId)
-        {
-            foreach (var layer in screen.InternalLayers.Values)
-            {
-                // Return layers to the manager so it knows which transitional layers available for re-use.
-                _layerManager.Return(layer, opId);
-                // Add the layer to the list of layers to hide.
-                layersToHide.Add(layer);
-            }
-            
-            screen.InternalLayers.Clear();
-
-            if (BeforeLayerHide is not null)
-            {
-                foreach (var layer in layersToHide)
-                    BeforeLayerHide(layer, displayType);
-            }
-
-            BeforeScreenHide?.Invoke(screen, displayType);
-        }
-        
-        private void EndProcessInternal(IOperation beginResult)
-        {
-            var screenToHide = beginResult switch
-            {
-                BeginToggleResult beginToggleResult => beginToggleResult.ScreenToHide,
-                BeginProcessResult { Hiding: true } beginProcessResult => beginProcessResult.Screen,
-                _ => null
-            };
-
-            if (screenToHide is not null)
-            {
-                screenToHide.ParentContainer = null;
-                screenToHide.DisplayType = DisplayType.None;
-            }
-            
-            _layerManager.ReleaseUnused(beginResult.OperationId);
-            beginResult.Dispose();
-        }
-        
-        #region Main
-        
-        protected bool BeginToggleMain([MaybeNull] BaseScreen screen, out BeginToggleResult result)
-        {
-            if (screen is not null && screen.Displayed)
-                throw new InvalidOperationException("The screen is already displayed.");
-            if (ModalDisplayed)
-                throw new InvalidOperationException("Cannot toggle the main screen while a modal screen is displayed.");
-            ThrowIfArgsMissing(screen);
-            ThrowIfProcessBegun();
-
-            _screenProcessBegun = true;
-            result = new BeginToggleResult() { OperationId = GetOperationId() };
-            
-            if (MainDisplayed)
-            {
-                // Do nothing if trying to display the same screen type.
-                if (MainScreen.SameAs(screen))
+                foreach (var blocked in blocks)
                 {
-                    _screenProcessBegun = false;
-                    result.Dispose();
-                    return false;
+                    if (blocked is null)
+                        throw new ArgumentNullException(nameof(blocks), "Blocked groups must not be null.");
+                    ThrowIfNotOwnGroup(blocked, nameof(blocks));
+                    blockedGroups.Add(blocked);
                 }
-
-                // Deal with the history stack.
-                if (_historyStack.Count > 0 && _historyStack.Peek().SameAs(screen))
-                    // Returned to the screen we have been before.
-                    _historyStack.Pop();
-                else if (MainDisplayed && !MainScreen.ExcludeFromHistory)
-                    // Store the screen so we can return to it by calling the corresponding method.
-                    _historyStack.Push(MainScreen);
-                
-                result.ScreenToHide = MainScreen;
-                result.LayersToHide = HashSetPool<BaseScreenLayer>.Get();
-
-                BeginHideScreenInternal(result.ScreenToHide, result.LayersToHide, DisplayType.Main, result.OperationId);
             }
 
-            MainScreen = screen;
-            result.ScreenToShow = screen;
-            
-            if (screen is null)
-                return true;
-            
-            result.LayersToShow = HashSetPool<BaseScreenLayer>.Get();
-            BeginShowScreenInternal(screen, result.LayersToShow, DisplayType.Main, result.OperationId);
-            
-            return true;
+            var group = factory();
+            _groups.Insert(index, group);
+            ApplySiblingOrder(group, index);
+
+            for (var i = 0; i < blockedGroups.Count; i++)
+                group.Block(blockedGroups[i]);
+
+            return group;
         }
 
-        protected void EndToggleMain(BeginToggleResult beginToggleResult)
+        internal ScreenQueue<TScreen> AddQueueInternal<TScreen>(IScreenQueueTarget<TScreen> target)
+            where TScreen : BaseScreen
         {
-            if (beginToggleResult.ScreenToShow is not null)
-                AfterScreenShow?.Invoke(beginToggleResult.ScreenToShow, DisplayType.Main);
-            if (beginToggleResult.ScreenToHide is not null)
-                AfterScreenHide?.Invoke(beginToggleResult.ScreenToHide, DisplayType.Main);
-            _screenProcessBegun = false;
-            EndProcessInternal(beginToggleResult);
+            ThrowIfDisposed();
+            if (target is null)
+                throw new ArgumentNullException(nameof(target));
+
+            // Only groups implement the interface.
+            var group = (BaseScreenGroup)target;
+            ThrowIfNotOwnGroup(group, nameof(target));
+
+            var queue = new ScreenQueue<TScreen>(target);
+            group.AttachQueue(queue);
+            return queue;
         }
 
-        protected void ToggleMain([MaybeNull] Screen screen)
+        internal void RemoveGroup(BaseScreenGroup group) => _groups.Remove(group);
+
+        private int GetInsertIndex(GroupOrderingOptions ordering)
         {
-            if (!BeginToggleMain(screen, out var result))
-                return;
-            
-            ((Screen)result.ScreenToHide)?.NotifyHidden();
-            ((Screen)result.ScreenToShow)?.NotifyShown();
-            
-            // TODO: optimize.
-            var transitionalLayers = result.GetTransitionalLayers();
-            if (result.LayersToHide is not null)
+            switch (ordering.Type)
             {
-                foreach (var layer in result.LayersToHide.Except(transitionalLayers))
-                    ((ScreenLayer)layer).NotifyHidden();
+                case GroupOrderingType.Last:
+                    return _groups.Count;
+                case GroupOrderingType.First:
+                    return 0;
+                case GroupOrderingType.Before:
+                case GroupOrderingType.After:
+                    var relative = ordering.RelativeGroup;
+                    if (relative is null)
+                        throw new ArgumentNullException(nameof(ordering), "Relative group must be set.");
+                    ThrowIfNotOwnGroup(relative, nameof(ordering));
+                    var index = _groups.IndexOf(relative);
+                    return ordering.Type is GroupOrderingType.Before ? index : index + 1;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(ordering), ordering.Type,
+                        "Specify a valid ordering type.");
             }
-            foreach (var layer in transitionalLayers)
-                ((ScreenLayer)layer).NotifyTransition();
-            if (result.LayersToShow is not null)
-            {
-                foreach (var layer in result.LayersToShow.Except(transitionalLayers))
-                    ((ScreenLayer)layer).NotifyShown();
-            }
-            
-            EndToggleMain(result);
         }
 
-        protected bool TryPeekInHistory([NotNullWhen(true)] out BaseScreen screen) => _historyStack.TryPeek(out screen);
-        
-        #endregion Main
-        
-        #region Modal
-
-        protected BeginProcessResult BeginShowModal(BaseScreen screen)
+        /// <summary>
+        /// Places the container of a group next to the containers of its neighbours in the list.
+        /// </summary>
+        private void ApplySiblingOrder(BaseScreenGroup group, int index)
         {
-            if (screen is null)
-                throw new ArgumentNullException(nameof(screen));
-            if (ModalDisplayed)
-                throw new InvalidOperationException("Cannot show a modal screen while another is being displayed.");
-            ThrowIfArgsMissing(screen);
-            ThrowIfProcessBegun();
-
-            _screenProcessBegun = true;
-            ModalScreen = screen;
-            
-            var result = new BeginProcessResult(screen, false);
-            BeginShowScreenInternal(screen, result.LayersToProcess, DisplayType.Modal, result.OperationId);
-            
-            return result;
+            var container = group.Container;
+            if (index + 1 < _groups.Count)
+                container.SetSiblingIndex(_groups[index + 1].Container.GetSiblingIndex());
+            else if (index > 0)
+                container.SetSiblingIndex(_groups[index - 1].Container.GetSiblingIndex() + 1);
+            else
+                container.SetAsLastSibling();
         }
 
-        protected void EndShowModal(BeginProcessResult beginProcessResult)
+        private void ThrowIfNotOwnGroup(BaseScreenGroup group, string paramName)
         {
-            if (beginProcessResult.Screen is not null)
-                AfterScreenShow?.Invoke(beginProcessResult.Screen, DisplayType.Modal);
-            _screenProcessBegun = false;
-            EndProcessInternal(beginProcessResult);
+            if (group.Manager != this)
+                throw new ArgumentException("The group belongs to another screen manager.", paramName);
+            if (!group.IsActive)
+                throw new ArgumentException("The group is destroyed.", paramName);
         }
 
-        protected void ShowModal([NotNull] Screen screen)
+        private void ThrowIfDisposed()
         {
-            var result = BeginShowModal(screen);
-            
-            ((Screen)result.Screen).NotifyShown();
-            foreach (var layer in result.LayersToProcess)
-                ((ScreenLayer)layer).NotifyShown();
-            
-            EndShowModal(result);
+            if (_disposed)
+                throw new ObjectDisposedException(GetType().Name);
         }
 
-        protected BeginProcessResult BeginHideModal()
-        {
-            if (!ModalDisplayed)
-                throw new InvalidOperationException("Can't hide a modal screen because it isn't currently displayed.");
-            ThrowIfProcessBegun();
-
-            _screenProcessBegun = true;
-            
-            var result = new BeginProcessResult(ModalScreen, true);
-            BeginHideScreenInternal(result.Screen, result.LayersToProcess, DisplayType.Modal, result.OperationId);
-            return result;
-        }
-
-        protected void EndHideModal(BeginProcessResult beginProcessResult)
-        {
-            ModalScreen = null;
-            if (beginProcessResult.Screen is not null)
-                AfterScreenHide?.Invoke(beginProcessResult.Screen, DisplayType.Modal);
-            _screenProcessBegun = false;
-            EndProcessInternal(beginProcessResult);
-        }
-
-        protected void HideModal()
-        {
-            var result = BeginHideModal();
-            
-            ((Screen)result.Screen).NotifyHidden();
-            foreach (var layer in result.LayersToProcess)
-                ((ScreenLayer)layer).NotifyHidden();
-            
-            EndHideModal(result);
-        }
-        
-        #endregion Modal
-        
-        #region Overlay
-
-        protected BeginProcessResult BeginShowOverlay(BaseScreen screen)
-        {
-            if (screen is null)
-                throw new ArgumentNullException(nameof(screen));
-            if (screen.Displayed)
-                throw new InvalidOperationException("Screen is already displayed.");
-            ThrowIfArgsMissing(screen);
-            
-            _overlayScreens.Add(screen);
-            
-            var result = new BeginProcessResult(screen, false);
-            BeginShowScreenInternal(screen, result.LayersToProcess, DisplayType.Overlay, result.OperationId);
-            
-            // TODO: sorting.
-            
-            return result;
-        }
-
-        protected void EndShowOverlay(BeginProcessResult beginProcessResult)
-        {
-            if (beginProcessResult.Screen is not null)
-                AfterScreenShow?.Invoke(beginProcessResult.Screen, DisplayType.Overlay);
-            EndProcessInternal(beginProcessResult);
-        }
-
-        protected void ShowOverlay(BaseScreen screen)
-        {
-            var result = BeginShowOverlay(screen);
-            
-            ((Screen)result.Screen).NotifyShown();
-            foreach (var layer in result.LayersToProcess)
-                ((ScreenLayer)layer).NotifyShown();
-            
-            EndShowOverlay(result);
-        }
-        
-        protected BeginProcessResult BeginHideOverlay(BaseScreen screen)
-        {
-            if (screen is null)
-                throw new ArgumentNullException(nameof(screen));
-            if (!screen.Displayed)
-                throw new InvalidOperationException("Screen is not displayed.");
-            if (screen.DisplayType is not DisplayType.Overlay)
-                throw new InvalidOperationException("Screen is not displayed in overlay mode.");
-            var index = _overlayScreens.IndexOf(screen);
-            if (index is -1)
-                throw new InvalidOperationException("Screen is not controlled by this screen manager.");
-
-            _overlayScreens.RemoveAt(index);
-
-            var result = new BeginProcessResult(screen, true);
-            BeginHideScreenInternal(screen, result.LayersToProcess, DisplayType.Overlay, result.OperationId);
-
-            return result;
-        }
-        
-        protected void EndHideOverlay(BeginProcessResult beginProcessResult)
-        {
-            if (beginProcessResult.Screen is not null)
-                AfterScreenHide?.Invoke(beginProcessResult.Screen, DisplayType.Overlay);
-            
-            // Destroy the parent container.
-            UnityEngine.Object.Destroy(beginProcessResult.Screen!.ParentContainer.gameObject);
-            
-            EndProcessInternal(beginProcessResult);
-        }
-
-        protected void HideOverlay(BaseScreen screen)
-        {
-            var result = BeginHideOverlay(screen);
-            
-            ((Screen)result.Screen).NotifyHidden();
-            foreach (var layer in result.LayersToProcess)
-                ((ScreenLayer)layer).NotifyHidden();
-            
-            EndHideOverlay(result);
-        }
-        
-        #endregion Overlay
-
-        private void ThrowIfProcessBegun()
-        {
-            if (_screenProcessBegun)
-                throw new InvalidOperationException("Cannot show a screen because another process is already begun.");
-        }
-
+        /// <summary>
+        /// Destroys all groups, from the front to the back.
+        /// </summary>
+        /// <remarks>
+        /// Synchronous groups can't be destroyed while an operation is in progress, the exception is rethrown after
+        /// the other groups are destroyed. Asynchronous groups finish destroying asynchronously, with the callbacks
+        /// of the operations canceled.
+        /// </remarks>
         public void Dispose()
         {
-            if (_mainParent)
-                Object.Destroy(_mainParent.gameObject);
-            if (_modalParent)
-                Object.Destroy(_modalParent.gameObject);
-            if (_overlayParent)
-                Object.Destroy(_overlayParent.gameObject);
+            if (_disposed)
+                return;
+            _disposed = true;
+
+            List<Exception> exceptions = null;
+            using (ListPool<BaseScreenGroup>.Get(out var groups))
+            {
+                groups.AddRange(_groups);
+                for (var i = groups.Count - 1; i >= 0; i--)
+                {
+                    try
+                    {
+                        groups[i].DestroyOnDispose();
+                    }
+                    catch (Exception exception)
+                    {
+                        (exceptions ??= new List<Exception>()).Add(exception);
+                    }
+                }
+            }
+
+            if (exceptions is null)
+                return;
+            if (exceptions.Count == 1)
+                ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
+            throw new AggregateException(exceptions);
         }
     }
 }

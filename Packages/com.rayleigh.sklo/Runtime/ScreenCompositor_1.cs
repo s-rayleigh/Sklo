@@ -5,20 +5,25 @@ using UnityEngine;
 
 namespace Rayleigh.Sklo
 {
+    /// <summary>
+    /// Adds layers to a screen that is being composed.
+    /// </summary>
+    /// <remarks>
+    /// The order in which layers are added is their z-order: the first added layer is at the back.
+    /// This includes transitional layers reused from the previous screen.
+    /// </remarks>
     public sealed class ScreenCompositor<TLayer> where TLayer : BaseScreenLayer
     {
-        private readonly ulong _opId;
         private readonly LayerManager _layerManager;
-        private readonly HashSet<BaseScreenLayer> _layers;
+        private readonly ScreenOperation _operation;
         private readonly List<PendingLayerArgs> _pendingArgs;
         private readonly RectTransform _parent;
 
-        internal ScreenCompositor(LayerManager layerManager, HashSet<BaseScreenLayer> layers,
-            List<PendingLayerArgs> pendingArgs, RectTransform parent, ulong opId)
+        internal ScreenCompositor(LayerManager layerManager, ScreenOperation operation,
+            List<PendingLayerArgs> pendingArgs, RectTransform parent)
         {
-            _opId = opId;
             _layerManager = layerManager;
-            _layers = layers;
+            _operation = operation;
             _pendingArgs = pendingArgs;
             _parent = parent;
         }
@@ -32,8 +37,7 @@ namespace Rayleigh.Sklo
                     $"Layer '{typeof(T).Name}' requires arguments. Add it with an overload that accepts arguments.");
             }
 
-            var layer = _layerManager.Get<T>(key, _opId, _parent);
-            _layers.Add(layer);
+            Add<T>(key);
         }
 
         /// <summary>
@@ -42,9 +46,17 @@ namespace Rayleigh.Sklo
         /// </summary>
         public void AddLayer<T, TArgs>(TArgs args, object key = null) where T : TLayer, ILayerWithArgs<TArgs>, new()
         {
-            var layer = _layerManager.Get<T>(key, _opId, _parent);
-            _layers.Add(layer);
+            var layer = Add<T>(key);
             _pendingArgs.Add(PendingLayerArgs<TArgs>.Get((T)layer, args));
+        }
+
+        private BaseScreenLayer Add<T>(object key) where T : TLayer, new()
+        {
+            var layer = _layerManager.Get<T>(key, _operation.ReturnedLayers, _parent, out var reused);
+            _operation.ShownLayers.Add(layer);
+            if (reused)
+                _operation.TransitionalLayers.Add(layer);
+            return layer;
         }
     }
 }

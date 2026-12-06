@@ -1,5 +1,5 @@
 using System.Linq;
-using Rayleigh.Sklo;
+using Rayleigh.Sklo.ScreenGroups;
 using Rayleigh.Sklo.Screens;
 using TMPro;
 using UnityEngine;
@@ -29,13 +29,12 @@ namespace Sklo.Examples.Elements
         public void Init(BaseScreen screen)
         {
             _screenNameText.text = screen.GetType().Name;
-            _screenTypeText.text = screen.DisplayType.ToString();
-            _screenTypeText.color = screen.DisplayType switch
+            (_screenTypeText.text, _screenTypeText.color) = screen.Group switch
             {
-                DisplayType.Main => _mainScreenColor,
-                DisplayType.Modal => _modalScreenColor,
-                DisplayType.Overlay => _overlayScreenColor,
-                _ => Color.black
+                ISlotGroup => ("Slot", _mainScreenColor),
+                IStackGroup => ("Stack", _modalScreenColor),
+                ISetGroup => ("Set", _overlayScreenColor),
+                _ => ("None", Color.black)
             };
             var layerNames = screen.Layers.Select(l => l.GetType().Name).ToArray();
             var layerListText = string.Empty;

@@ -1,16 +1,15 @@
 using Rayleigh.Sklo.Layers;
-using Rayleigh.Sklo.ScreenManagers;
 using Sklo.Examples.Layers.Views;
 using Sklo.Examples.Screens;
 
 namespace Sklo.Examples.Layers
 {
-    public sealed class MainScreenLayer : ScreenLayer<MainScreenLayer, MainScreenLayerView>, IScreenManagerHolderLayer 
+    public sealed class MainScreenLayer : ScreenLayer<MainScreenLayer, MainScreenLayerView>, IScreenGroupsHolderLayer 
     {
-        public ScreenManager ScreenManager { get; set; }
+        public ExampleGroups Groups { get; set; }
 
-        public void OpenSettingsScreen() => ScreenManager.ToggleMain<SettingsScreen>();
-        public void OpenPopupMessagesScreen() => ScreenManager.ToggleMain<PopupMessagesScreen>();
-        public void ShowQuitConfirmationScreen() => ScreenManager.ShowModal<QuitConfirmationScreen>();
+        public void OpenSettingsScreen() => Groups.Main.SwitchTo<SettingsScreen>();
+        public void OpenPopupMessagesScreen() => Groups.Main.SwitchTo<PopupMessagesScreen>();
+        public void ShowQuitConfirmationScreen() => Groups.Modals.Push<QuitConfirmationScreen>();
     }
 }

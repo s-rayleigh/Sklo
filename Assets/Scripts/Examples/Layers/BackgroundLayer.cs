@@ -8,7 +8,7 @@ namespace Sklo.Examples.Layers
         protected override void OnShow()
         {
             base.OnShow();
-            View.UpdateColor(DisplayType);
+            View.UpdateColor(Screen.Group);
         }
     }
 }

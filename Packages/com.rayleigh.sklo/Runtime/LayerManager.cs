@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Rayleigh.Sklo.Extensions;
 using Rayleigh.Sklo.Layers;
 using Rayleigh.Sklo.LayerViews;
 using Rayleigh.Sklo.LayerViews.Providers;
@@ -8,49 +7,50 @@ using UnityEngine;
 
 namespace Rayleigh.Sklo
 {
-    internal class LayerManager
+    /// <summary>
+    /// Creates and releases layers of a single screen group.
+    /// </summary>
+    internal sealed class LayerManager
     {
-        private readonly struct ReturnedLayer
-        {
-            public readonly BaseScreenLayer Layer;
-            public readonly object Key;
-            public readonly ulong OperationId;
-            
-            public ReturnedLayer(BaseScreenLayer layer, object key, ulong operationId)
-            {
-                Layer = layer;
-                OperationId = operationId;
-                Key = key;
-            }
-        }
-        
         private readonly ILayerViewProvider _viewProvider;
-        private readonly List<ReturnedLayer> _returnedLayers;
-        
+
         public LayerManager(ILayerViewProvider viewProvider)
         {
-            _viewProvider = viewProvider;
-            _returnedLayers = new List<ReturnedLayer>();
+            _viewProvider = viewProvider ?? throw new ArgumentNullException(nameof(viewProvider));
         }
-        
-        public BaseScreenLayer Get<T>(object key, ulong opId, RectTransform parent) where T : BaseScreenLayer, new()
+
+        /// <summary>
+        /// Gets a layer for a screen that is being composed.
+        /// </summary>
+        /// <param name="key">Key of the layer.</param>
+        /// <param name="returnedLayers">
+        /// Layers returned by the screens hidden in the same operation. A matching transitional layer is taken
+        /// from this collection instead of creating a new one.
+        /// </param>
+        /// <param name="parent">Container of the screen's layer views.</param>
+        /// <param name="reused">Whether a returned transitional layer was reused.</param>
+        public BaseScreenLayer Get<T>(object key, List<BaseScreenLayer> returnedLayers, RectTransform parent,
+            out bool reused) where T : BaseScreenLayer, new()
         {
-            var layerType = typeof(T);
-            if (TryConsumeTransitionalLayer(layerType, key, opId, out var layer))
+            if (TryConsumeTransitionalLayer(typeof(T), key, returnedLayers, out var layer))
+            {
+                reused = true;
                 return layer;
-            
+            }
+
+            reused = false;
             layer = new T();
             layer.Key = key;
-            
+
             var viewType = layer.ViewType;
             var view = _viewProvider.Get(new LayerViewRequest(viewType, key), parent);
-            
+
             if (view is null)
             {
                 throw new KeyNotFoundException(
                     $"No view of type '{viewType.Name}' found for a layer type '{typeof(T).Name}' and key '{key}'.");
             }
-            
+
             if (!viewType.IsInstanceOfType(view))
             {
                 throw new InvalidOperationException($"Layer view provider returned view type '{view.GetType().Name}'" +
@@ -58,69 +58,65 @@ namespace Rayleigh.Sklo
             }
 
             var viewTransform = view.transform;
-            
+
             // Set the parent if provider ignored the "parent" argument.
+            // The sibling order is applied by the group once the screen is composed.
             if (viewTransform.parent != parent)
                 viewTransform.SetParent(parent, false);
-            
-            // Useful if the implemented pooling does not re-parent the object.
-            viewTransform.SetAsLastSibling();
-            
+
             // Cross-link the layer and view.
             layer.View = view;
             view.Layer = layer;
-            
+
             return layer;
         }
 
-        public void Return(BaseScreenLayer layer, ulong opId) =>
-            _returnedLayers.Add(new ReturnedLayer(layer, layer.Key, opId));
-
-        public void ReleaseUnused(ulong opId)
+        /// <summary>
+        /// Releases all layers in the collection and clears it.
+        /// </summary>
+        public void ReleaseAll(List<BaseScreenLayer> layers)
         {
-            for (var i = 0; i < _returnedLayers.Count;)
-            {
-                var returnedLayer = _returnedLayers[i];
-                if (returnedLayer.OperationId == opId)
-                {
-                    ReleaseLayer(returnedLayer.Layer);
-                    _returnedLayers.RemoveAtSwapBack(i);
-                }
-                else
-                {
-                    i++;
-                }
-            }
+            for (var i = 0; i < layers.Count; i++)
+                Release(layers[i]);
+            layers.Clear();
         }
 
-        protected virtual void ReleaseLayer(BaseScreenLayer layer)
+        public void Release(BaseScreenLayer layer)
         {
-            layer.View.Layer = null;
-            _viewProvider.Release(layer.View);
+            if (layer.View is not null)
+            {
+                layer.View.Layer = null;
+                _viewProvider.Release(layer.View);
+            }
+
             layer.View = null;
             layer.Key = null;
+            layer.Screen = null;
         }
 
-        private bool TryConsumeTransitionalLayer(Type layerType, object key, ulong opId, out BaseScreenLayer layer)
+        private static bool TryConsumeTransitionalLayer(Type layerType, object key,
+            List<BaseScreenLayer> returnedLayers, out BaseScreenLayer layer)
         {
-            for (var i = 0; i < _returnedLayers.Count; i++)
+            if (returnedLayers is not null)
             {
-                var returnedLayer = _returnedLayers[i];
-                
-                if (!returnedLayer.Layer.Transitional)
-                    continue;
+                for (var i = 0; i < returnedLayers.Count; i++)
+                {
+                    var returnedLayer = returnedLayers[i];
 
-                var keyEquals = EqualityComparer<object>.Default.Equals(returnedLayer.Key, key);
-                if (returnedLayer.Layer.GetType() != layerType || !keyEquals || returnedLayer.OperationId != opId)
-                    continue;
-                
-                // "Consume" the layer.
-                _returnedLayers.RemoveAtSwapBack(i);
-                
-                layer = returnedLayer.Layer;
-                return true;
+                    if (!returnedLayer.Transitional || returnedLayer.GetType() != layerType)
+                        continue;
+
+                    if (!EqualityComparer<object>.Default.Equals(returnedLayer.Key, key))
+                        continue;
+
+                    // "Consume" the layer. Keep the order of the rest, they are hidden in that order.
+                    returnedLayers.RemoveAt(i);
+
+                    layer = returnedLayer;
+                    return true;
+                }
             }
-            
+
             layer = null;
             return false;
         }
