@@ -284,8 +284,7 @@ namespace Rayleigh.Sklo.ScreenGroups
             if (shownScreen is not null)
             {
                 shownScreen.InternalLayers.Clear();
-                for (var i = 0; i < operation.ShownLayers.Count; i++)
-                    LayerManager.Release(operation.ShownLayers[i]);
+                LayerManager.ReleaseAll(operation.ShownLayers);
                 if (shownScreen.GroupInternal == this)
                     shownScreen.GroupInternal = null;
                 shownScreen.ParentContainer = null;
