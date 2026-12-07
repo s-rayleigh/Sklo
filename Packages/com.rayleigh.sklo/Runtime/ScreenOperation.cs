@@ -24,7 +24,7 @@ namespace Rayleigh.Sklo
         public readonly List<BaseScreen> HiddenScreens = new();
 
         /// <summary>
-        /// All layers of the hidden screens, including the ones reused by the shown screen.
+        /// All layers of the hidden screens, back to front, including the ones reused by the shown screen.
         /// </summary>
         public readonly List<BaseScreenLayer> HiddenLayers = new();
 

@@ -27,7 +27,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Breaking:** screen manager events pass the `IScreenGroup` instead of the `DisplayType`.
 - **Breaking:** `BaseScreen.SameAs` also compares the arguments of screens with arguments, so a slot shows a screen of the same type with different arguments, and keeps both in history.
 - **Breaking:** async groups accept only async screens. The async managers no longer show synchronous screens.
-- The order in which a screen's compositor adds layers is their z-order, including transitional layers reused from the previous screen. Layers of the outgoing screen are kept behind the new ones.
+- The order in which a screen's compositor adds layers is their z-order, including transitional layers reused from the previous screen.
+- While a screen replaces another one, each outgoing layer stays right above the layer it was placed above, and above the incoming layers that take its place, so it can animate out on top of them. With no transitional layers, the new screen is placed below the old one.
+- `BaseScreen.Layers` lists the layers back to front.
+- Adding a second layer of the same type to a screen throws an `InvalidOperationException` from the compositor, before a view is created for it.
 - Each group has its own layers. The global operation id is replaced by layers owned by each operation.
 
 ### Removed

@@ -52,6 +52,17 @@ namespace Rayleigh.Sklo
 
         private BaseScreenLayer Add<T>(object key) where T : TLayer, new()
         {
+            // Check before getting the layer, so a view isn't created for a duplicate.
+            var shownLayers = _operation.ShownLayers;
+            for (var i = 0; i < shownLayers.Count; i++)
+            {
+                if (shownLayers[i].GetType() == typeof(T))
+                {
+                    throw new InvalidOperationException(
+                        $"Layer '{typeof(T).Name}' is already added. A screen can have only one layer of each type.");
+                }
+            }
+
             var layer = _layerManager.Get<T>(key, _operation.ReturnedLayers, _parent, out var reused);
             _operation.ShownLayers.Add(layer);
             if (reused)

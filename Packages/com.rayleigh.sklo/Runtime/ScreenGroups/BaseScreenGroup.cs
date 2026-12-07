@@ -210,13 +210,10 @@ namespace Rayleigh.Sklo.ScreenGroups
             {
                 var layer = layers[i];
                 layer.Screen = screen;
-                screen.InternalLayers.Add(layer.GetType(), layer);
-
-                // The compositor's order is the z-order. Reused transitional layers and pooled views keep their
-                // old sibling index, so put every view of the new screen last, in the compositor's order.
-                // The outgoing layers end up behind the new screen's layers.
-                layer.View.transform.SetAsLastSibling();
+                screen.OrderedLayers.Add(layer);
             }
+
+            ApplyLayerOrder(operation);
 
             for (var i = 0; i < layers.Count; i++)
                 RaiseBeforeLayerShow(layers[i]);
@@ -228,19 +225,74 @@ namespace Rayleigh.Sklo.ScreenGroups
             RaiseBeforeScreenShow(screen);
         }
 
+        /// <summary>
+        /// Sets the sibling order of the views of the shown screen and of the screen it replaces.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Transitional layers are placed first, in the order of the new screen. Then the rest of the old screen's
+        /// layers, and after them the rest of the new screen's layers, are inserted from the bottom up. Each one is
+        /// placed right above the layer that precedes it in its own screen, and a layer that has no preceding layer
+        /// goes to the bottom.
+        /// </para>
+        /// <para>
+        /// Once the old layers are released, the new screen's layers are in the order of its compositor. While the
+        /// transition runs, the outgoing layers stay above the incoming layers that take their place, so they can
+        /// animate out on top of them. Screens may have any number of layers.
+        /// </para>
+        /// <para>
+        /// Reused transitional layers and pooled views keep their old sibling index, so the order is applied
+        /// to every view.
+        /// </para>
+        /// </remarks>
+        private static void ApplyLayerOrder(ScreenOperation operation)
+        {
+            var transitional = operation.TransitionalLayers;
+            var newLayers = operation.ShownLayers;
+
+            using var _ = ListPool<BaseScreenLayer>.Get(out var order);
+
+            for (var i = 0; i < newLayers.Count; i++)
+            {
+                if (transitional.Contains(newLayers[i]))
+                    order.Add(newLayers[i]);
+            }
+
+            InsertRemaining(operation.HiddenLayers);
+            InsertRemaining(newLayers);
+
+            for (var i = 0; i < order.Count; i++)
+                order[i].View.transform.SetAsLastSibling();
+            return;
+
+            void InsertRemaining(List<BaseScreenLayer> layers)
+            {
+                for (var i = 0; i < layers.Count; i++)
+                {
+                    var layer = layers[i];
+                    if (transitional.Contains(layer))
+                        continue;
+
+                    // Layers are inserted from the bottom up, so the preceding one is already in the order.
+                    var index = i == 0 ? 0 : order.IndexOf(layers[i - 1]) + 1;
+                    order.Insert(index, layer);
+                }
+            }
+        }
+
         internal void BeginHideScreenInternal(ScreenOperation operation, BaseScreen screen)
         {
             operation.HiddenScreens.Add(screen);
 
             var start = operation.HiddenLayers.Count;
-            foreach (var layer in screen.InternalLayers.Values)
+            foreach (var layer in screen.OrderedLayers)
             {
                 operation.HiddenLayers.Add(layer);
                 // Return layers to the operation, so transitional ones can be reused by the next screen.
                 operation.ReturnedLayers.Add(layer);
             }
 
-            screen.InternalLayers.Clear();
+            screen.OrderedLayers.Clear();
 
             for (var i = start; i < operation.HiddenLayers.Count; i++)
                 RaiseBeforeLayerHide(operation.HiddenLayers[i]);
@@ -283,7 +335,7 @@ namespace Rayleigh.Sklo.ScreenGroups
             var shownScreen = operation.ShownScreen;
             if (shownScreen is not null)
             {
-                shownScreen.InternalLayers.Clear();
+                shownScreen.OrderedLayers.Clear();
                 LayerManager.ReleaseAll(operation.ShownLayers);
                 if (shownScreen.GroupInternal == this)
                     shownScreen.GroupInternal = null;
