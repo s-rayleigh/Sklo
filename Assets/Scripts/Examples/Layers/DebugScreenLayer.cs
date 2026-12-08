@@ -2,34 +2,35 @@ using Rayleigh.Sklo.ScreenGroups;
 using Rayleigh.Sklo.Layers;
 using Rayleigh.Sklo.Screens;
 using Sklo.Examples.Layers.Views;
+using VContainer;
 
 namespace Sklo.Examples.Layers
 {
-    public sealed class DebugScreenLayer : ScreenLayer<DebugScreenLayer, DebugScreenLayerView>,
-        IScreenGroupsHolderLayer
+    public sealed class DebugScreenLayer : ScreenLayer<DebugScreenLayer, DebugScreenLayerView>
     {
-        public ExampleGroups Groups { get; set; }
+        [Inject]
+        private ExampleGroups _groups;
 
         protected override void OnShow()
         {
             base.OnShow();
-            Groups.Manager.AfterScreenShow += OnScreenShow;
-            Groups.Manager.AfterScreenHide += OnScreenHide;
-            View.UpdateList(Groups.Manager.DisplayedScreens);
+            _groups.Manager.AfterScreenShow += OnScreenShow;
+            _groups.Manager.AfterScreenHide += OnScreenHide;
+            View.UpdateList(_groups.Manager.DisplayedScreens);
         }
 
         protected override void OnHide()
         {
-            Groups.Manager.AfterScreenShow -= OnScreenShow;
-            Groups.Manager.AfterScreenHide -= OnScreenHide;
+            _groups.Manager.AfterScreenShow -= OnScreenShow;
+            _groups.Manager.AfterScreenHide -= OnScreenHide;
             base.OnHide();
         }
 
         private void OnScreenShow(BaseScreen screen, IScreenGroup group) =>
-            View.UpdateList(Groups.Manager.DisplayedScreens);
+            View.UpdateList(_groups.Manager.DisplayedScreens);
 
         private void OnScreenHide(BaseScreen screen, IScreenGroup group) =>
-            View.UpdateList(Groups.Manager.DisplayedScreens);
+            View.UpdateList(_groups.Manager.DisplayedScreens);
 
         public void ToggleDebugInfo() => View.ToggleContent();
     }

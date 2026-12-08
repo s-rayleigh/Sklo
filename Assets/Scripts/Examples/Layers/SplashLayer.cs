@@ -4,14 +4,16 @@ using Rayleigh.Sklo.Layers;
 using Sklo.Examples.Layers.Views;
 using Sklo.Examples.Screens;
 using UnityEngine;
+using VContainer;
 
 namespace Sklo.Examples.Layers
 {
-    public sealed class SplashLayer : ScreenLayer<SplashLayer, SplashLayerView>, IScreenGroupsHolderLayer
+    public sealed class SplashLayer : ScreenLayer<SplashLayer, SplashLayerView>
     {
         private const float ShowDuration = 3f;
         
-        public ExampleGroups Groups { get; set; }
+        [Inject]
+        private ExampleGroups _groups;
 
         protected override void OnShow()
         {
@@ -35,7 +37,7 @@ namespace Sklo.Examples.Layers
                 yield return null;
             }
 
-            Groups.Main.SwitchTo<MainScreen>();
+            _groups.Main.SwitchTo<MainScreen>();
         }
     }
 }

@@ -3,13 +3,14 @@ using Sklo.Examples.Data;
 using Sklo.Examples.Layers.Views;
 using Sklo.Examples.Screens;
 using UnityEngine;
+using VContainer;
 
 namespace Sklo.Examples.Layers
 {
-    public sealed class PopupMessagesLayer : ScreenLayer<PopupMessagesLayer, PopupMessagesLayerView>,
-        IScreenGroupsHolderLayer
+    public sealed class PopupMessagesLayer : ScreenLayer<PopupMessagesLayer, PopupMessagesLayerView>
     {
-        public ExampleGroups Groups { get; set; }
+        [Inject]
+        private ExampleGroups _groups;
 
         public void ShowMessage(MessageData data)
         {
@@ -19,9 +20,9 @@ namespace Sklo.Examples.Layers
                 return;
             }
 
-            Groups.Modals.Push<MessageScreen, MessageData>(data);
+            _groups.Modals.Push<MessageScreen, MessageData>(data);
         }
 
-        public void ToggleBack() => Groups.Main.Back();
+        public void ToggleBack() => _groups.Main.Back();
     }
 }
