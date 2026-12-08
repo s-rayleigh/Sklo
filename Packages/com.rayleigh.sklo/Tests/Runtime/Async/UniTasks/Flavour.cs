@@ -1,0 +1,179 @@
+// The only test source that differs between the async flavours, apart from UniTaskFlavourTests.cs. The other
+// sources of this assembly are generated from Tests/Runtime/Async/Tasks by Tools/sync-unitask-tests.sh: edit those
+// and rerun the script instead of editing them here.
+
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+
+namespace Rayleigh.Sklo.Tests.Async.UniTasks
+{
+    /// <summary>
+    /// Holds callbacks of test screens and layers until the test releases them or their token is canceled,
+    /// like an animation that finishes immediately on cancellation.
+    /// </summary>
+    public static class Gates
+    {
+        private static readonly Dictionary<string, List<UniTaskCompletionSource>> Armed = new();
+        private static List<UniTaskCompletionSource> _all;
+
+        /// <summary>
+        /// Callbacks throw <see cref="OperationCanceledException"/> when their token is canceled,
+        /// instead of returning normally.
+        /// </summary>
+        public static bool ThrowOnCancel;
+
+        /// <summary>
+        /// Holds the callbacks with these names, such as "LayerA.Show", until <see cref="Release"/>.
+        /// </summary>
+        public static void Arm(params string[] names)
+        {
+            foreach (var name in names)
+                Armed[name] = new List<UniTaskCompletionSource>();
+        }
+
+        /// <summary>
+        /// Holds every callback until its token is canceled or <see cref="ReleaseAll"/> is called.
+        /// </summary>
+        public static void ArmAll() => _all = new List<UniTaskCompletionSource>();
+
+        public static void Release(string name)
+        {
+            if (!Armed.Remove(name, out var waiting))
+                throw new ArgumentException($"Gate '{name}' is not armed.", nameof(name));
+            Complete(waiting);
+        }
+
+        public static void ReleaseAll()
+        {
+            var all = _all;
+            _all = null;
+            if (all is not null)
+                Complete(all);
+
+            var armed = new List<List<UniTaskCompletionSource>>(Armed.Values);
+            Armed.Clear();
+            foreach (var waiting in armed)
+                Complete(waiting);
+        }
+
+        /// <summary>
+        /// Forgets the gates. Callbacks that are still held wait until their token is canceled.
+        /// </summary>
+        public static void Reset()
+        {
+            Armed.Clear();
+            _all = null;
+            ThrowOnCancel = false;
+        }
+
+        internal static async UniTask Wait(string name, CancellationToken cancellationToken)
+        {
+            var waiting = _all ?? (Armed.TryGetValue(name, out var armed) ? armed : null);
+            if (waiting is not null)
+            {
+                // A source per call, so canceling one operation doesn't release the callbacks of others.
+                var source = new UniTaskCompletionSource();
+                waiting.Add(source);
+                using (cancellationToken.Register(() => source.TrySetResult()))
+                    await source.Task;
+            }
+
+            if (ThrowOnCancel)
+                cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        private static void Complete(List<UniTaskCompletionSource> waiting)
+        {
+            foreach (var source in waiting)
+                source.TrySetResult();
+        }
+    }
+
+    /// <summary>
+    /// Observes a task of a group, so tests can check its state without awaiting it.
+    /// </summary>
+    /// <remarks>
+    /// A UniTask can be awaited only once, so the task is awaited here and its outcome is stored.
+    /// </remarks>
+    public class Op
+    {
+        public bool IsCompleted { get; private set; }
+
+        /// <summary>
+        /// The exception the task finished with, or null if it succeeded or is still running.
+        /// </summary>
+        public Exception Exception { get; private set; }
+
+        internal void Complete(Exception exception)
+        {
+            Exception = exception;
+            IsCompleted = true;
+        }
+    }
+
+    /// <inheritdoc />
+    public sealed class Op<T> : Op
+    {
+        private T _result;
+
+        public T Result => IsCompleted && Exception is null
+            ? _result
+            : throw new InvalidOperationException("The operation has not succeeded.");
+
+        internal void Succeed(T result)
+        {
+            _result = result;
+            Complete(null);
+        }
+    }
+
+    public static class OpExtensions
+    {
+        public static Op Track(this UniTask task)
+        {
+            var op = new Op();
+            Observe(op, task).Forget();
+            return op;
+        }
+
+        public static Op<T> Track<T>(this UniTask<T> task)
+        {
+            var op = new Op<T>();
+            Observe(op, task).Forget();
+            return op;
+        }
+
+        private static async UniTaskVoid Observe(Op op, UniTask task)
+        {
+            try
+            {
+                await task;
+            }
+            catch (Exception exception)
+            {
+                op.Complete(exception);
+                return;
+            }
+
+            op.Complete(null);
+        }
+
+        private static async UniTaskVoid Observe<T>(Op<T> op, UniTask<T> task)
+        {
+            T result;
+            try
+            {
+                result = await task;
+            }
+            catch (Exception exception)
+            {
+                op.Complete(exception);
+                return;
+            }
+
+            op.Succeed(result);
+        }
+    }
+}

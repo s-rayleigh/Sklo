@@ -1,0 +1,19 @@
+{
+    "name": "Rayleigh.Sklo.Tests.Async.Tasks",
+    "rootNamespace": "Rayleigh.Sklo.Tests.Async.Tasks",
+    "references": [
+        "Rayleigh.Sklo",
+        "Rayleigh.Sklo.Async.Tasks",
+        "Rayleigh.Sklo.Tests",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "autoReferenced": false
+}

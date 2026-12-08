@@ -1,0 +1,56 @@
+using System.Threading;
+using System.Threading.Tasks;
+using Rayleigh.Sklo.Async.Tasks;
+using Rayleigh.Sklo.Layers;
+using Rayleigh.Sklo.LayerViews;
+
+namespace Rayleigh.Sklo.Tests.Async.Tasks
+{
+    /// <summary>
+    /// Records its callbacks in <see cref="Calls"/> and can be held by <see cref="Gates"/>.
+    /// </summary>
+    public abstract class TestLayer<TLayer, TView> : AsyncScreenLayer<TLayer, TView>
+        where TLayer : TestLayer<TLayer, TView>, new()
+        where TView : ScreenLayerView<TView, TLayer>
+    {
+        protected virtual string LoggedArgs => null;
+
+        protected override Task OnShow(CancellationToken cancellationToken) =>
+            Calls.Run(this, "Show", LoggedArgs, cancellationToken);
+
+        protected override Task OnTransition(CancellationToken cancellationToken) =>
+            Calls.Run(this, "Transition", LoggedArgs, cancellationToken);
+
+        protected override Task OnHide(CancellationToken cancellationToken) =>
+            Calls.Run(this, "Hide", LoggedArgs, cancellationToken);
+    }
+
+    public sealed class LayerA : TestLayer<LayerA, ViewA> { }
+
+    public sealed class LayerB : TestLayer<LayerB, ViewB> { }
+
+    public sealed class LayerN : TestLayer<LayerN, ViewN>
+    {
+        public override bool Transitional => false;
+    }
+
+    public sealed class ArgLayer : TestLayer<ArgLayer, ArgView>, ILayerWithArgs<string>
+    {
+        public string Args { get; private set; }
+
+        protected override string LoggedArgs => Args;
+
+        public void ApplyArgs(string args) => Args = args;
+    }
+
+    public sealed class ArgLayerN : TestLayer<ArgLayerN, ArgViewN>, ILayerWithArgs<string>
+    {
+        public string Args { get; private set; }
+
+        public override bool Transitional => false;
+
+        protected override string LoggedArgs => Args;
+
+        public void ApplyArgs(string args) => Args = args;
+    }
+}

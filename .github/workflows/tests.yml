@@ -1,7 +1,8 @@
 name: Tests
 
-# Runs the package tests in Unity with code coverage. Also called by the release
-# workflow, so a version is released only if the project compiles and the tests pass.
+# Runs the package tests in Unity with code coverage, and checks that the generated
+# UniTask tests are up to date. Also called by the release workflow, so a version is
+# released only if the project compiles and the tests pass.
 #
 # Requires the UNITY_LICENSE (contents of a .ulf file), UNITY_EMAIL and
 # UNITY_PASSWORD repository secrets.
@@ -26,6 +27,22 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The UniTask tests are generated from the Tasks tests by Tools/sync-unitask-tests.sh.
+  # This needs no Unity or secrets, so it also runs for pull requests from forks.
+  generated-tests:
+    name: Check generated UniTask tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Check UniTask tests are in sync with Tasks tests
+        run: sh Tools/sync-unitask-tests.sh --check
+
   tests:
     name: Run tests
     runs-on: ubuntu-latest
