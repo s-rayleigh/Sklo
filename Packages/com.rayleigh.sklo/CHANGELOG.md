@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-08
+
 ### Added
 
 - Screen groups that replace the fixed main, modal and overlay display types. A manager can have any number of them, each with its own z-order (`GroupOrderingOptions`), blocking (`blocks:`), screen type and layer view provider:
@@ -143,7 +145,8 @@ First tagged release.
 - `ToggleBack` behaviour.
 - A leak in the async screen manager.
 
-[Unreleased]: https://github.com/s-rayleigh/Sklo/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/s-rayleigh/Sklo/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/s-rayleigh/Sklo/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/s-rayleigh/Sklo/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/s-rayleigh/Sklo/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/s-rayleigh/Sklo/compare/v0.2.0...v0.3.0

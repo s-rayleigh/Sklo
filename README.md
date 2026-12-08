@@ -39,7 +39,7 @@ Each [release](https://github.com/s-rayleigh/Sklo/releases) has the package atta
 Unity references the tarball by its path. You can also add it to `Packages/manifest.json` yourself (the path is relative to the `Packages` folder):
 
 ```json
-"com.rayleigh.sklo": "file:../LocalPackages/com.rayleigh.sklo-0.4.0.tgz"
+"com.rayleigh.sklo": "file:../LocalPackages/com.rayleigh.sklo-0.5.0.tgz"
 ```
 
 To update, download the newer tarball and point the reference at it.
@@ -49,7 +49,7 @@ To update, download the newer tarball and point the reference at it.
 Open *Package Manager → + → Install package from git URL…* and enter:
 
 ```
-https://github.com/s-rayleigh/Sklo.git?path=Packages/com.rayleigh.sklo#v0.4.0
+https://github.com/s-rayleigh/Sklo.git?path=Packages/com.rayleigh.sklo#v0.5.0
 ```
 
 The part after `#` is the release tag. Without it, the package follows the `main` branch, which may contain unreleased changes. To update, change the tag in `Packages/manifest.json`.
