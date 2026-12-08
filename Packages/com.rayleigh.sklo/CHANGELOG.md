@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `BaseScreenLayer.Screen`, the screen a layer currently belongs to, and its typed versions in `ScreenLayer` and `AsyncScreenLayer`.
 - `AfterLayerShow` and `AfterLayerHide` events.
 - Groups can be destroyed with `Destroy` / `DestroyAsync`. Disposing the manager destroys all its groups.
+- PlayMode tests of the package (`Rayleigh.Sklo.Tests` assembly).
 
 ### Changed
 
