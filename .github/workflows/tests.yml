@@ -1,0 +1,86 @@
+name: Tests
+
+# Runs the package tests in Unity with code coverage. Also called by the release
+# workflow, so a version is released only if the project compiles and the tests pass.
+#
+# Requires the UNITY_LICENSE (contents of a .ulf file), UNITY_EMAIL and
+# UNITY_PASSWORD repository secrets.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  # In a call from the release workflow, github.workflow is the release workflow's
+  # name, so releases never share a group with ordinary runs. Only pull request
+  # runs are cancelled by newer pushes; every commit on main gets a full run.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    name: Run tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Pull requests from forks get no secrets, so Unity can't be activated for them.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      checks: write # test results check
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      # Importing the project from scratch takes several minutes.
+      - name: Restore Library cache
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: Library-
+
+      - name: Run tests
+        id: tests
+        uses: game-ci/unity-test-runner@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          testMode: playmode
+          githubToken: ${{ secrets.GITHUB_TOKEN }}
+          checkName: Test results
+          # Measure only the package assemblies, not the tests or the project.
+          coverageOptions: >-
+            generateAdditionalMetrics;generateHtmlReport;generateBadgeReport;assemblyFilters:+Rayleigh.Sklo,+Rayleigh.Sklo.Async.*
+
+      - name: Add coverage summary
+        if: always() && steps.tests.outputs.coveragePath != ''
+        env:
+          SUMMARY: ${{ steps.tests.outputs.coveragePath }}/Report/Summary.md
+        run: |
+          if [ -f "$SUMMARY" ]; then
+            cat "$SUMMARY" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Coverage summary not found at $SUMMARY"
+          fi
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: ${{ steps.tests.outputs.artifactsPath || 'artifacts' }}
+          if-no-files-found: ignore
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: ${{ steps.tests.outputs.coveragePath || 'CodeCoverage' }}
+          if-no-files-found: ignore
