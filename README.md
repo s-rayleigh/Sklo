@@ -5,14 +5,15 @@ A lightweight UI framework for Unity that simplifies composing screens out of re
 > [!WARNING]
 > Sklo is a work in progress. The API is unstable and may change significantly between versions.
 
-A *screen* is a plain C# class that declares which *layers* it consists of. Each layer is a piece of UI logic paired with a prefab view. The screen manager shows, hides and switches screens, reusing the layers that neighbouring screens share.
+A *screen* is a plain C# class that declares which *layers* it consists of. Each layer is a piece of UI logic paired with a prefab view. Screens are shown in *screen groups* created by the screen manager, which reuse the layers that neighbouring screens share.
 
 ## Features
 
 - Screens composed from reusable layers, declared in code
-- Three display modes: **main** (one at a time, with history), **modal** and **overlay** (many at once, sorted by priority)
+- Configurable screen groups: **slot** (one screen at a time, with history), **stack** (e.g. modals over modals) and **set** (independent screens, e.g. overlays), with any z-order and blocking between them
+- Screen queues that show screens one after another, by priority
 - Shared transitional layers stay on screen during a switch and get a transition callback instead of being recreated
-- Back navigation through the history of main screens
+- Back navigation through the history of a slot
 - Typed arguments for screens and layers
 - Sync API plus async variants for `Task` and [UniTask](https://github.com/Cysharp/UniTask), with cancellation support
 - Pluggable layer view source (plain prefabs by default; Addressables, pooling, etc. via a custom provider)
@@ -64,10 +65,12 @@ The UniTask variant of the async API becomes available automatically when the [`
 | `Screen` / `Screen<TArgs>` | Declares the layers of a screen in `OnCompose`. |
 | `ScreenLayer<TLayer, TView>` | Logic of one layer, with `OnShow`, `OnTransition` and `OnHide` callbacks. |
 | `ScreenLayerView<TView, TLayer>` | `MonoBehaviour` on the layer prefab: the visual part. |
-| `ScreenManager` | Shows and hides screens: `ToggleMain`, `ToggleBack`, `ShowModal`, `ShowOverlay`, … |
+| `ScreenManager` | Creates screen groups and queues: `AddSlot`, `AddStack`, `AddSet`, `AddQueue`, `AddDefaultGroups`. |
+| `SlotGroup`, `StackGroup`, `SetGroup` | Show and hide screens: `SwitchTo`/`Back`/`Hide`, `Push`/`Pop`/`Replace`, `Show`/`Hide`. |
+| `ScreenQueue` | Shows queued screens in a group one at a time, when it is empty and not blocked. |
 | `ScreenManagerHost` | Scene component that creates the manager and holds the parent for views. |
 | `ILayerViewProvider` | Supplies and releases view instances. `DefaultLayerViewProvider` instantiates from a list of prefabs. |
-| `AsyncScreen`, `AsyncScreenLayer`, `AsyncScreenManager` | Awaitable counterparts in `Rayleigh.Sklo.Async.Tasks` and `Rayleigh.Sklo.Async.UniTasks`. |
+| `AsyncScreen`, `AsyncScreenLayer`, `AsyncScreenManager`, `Async*Group` | Awaitable counterparts in `Rayleigh.Sklo.Async.Tasks` and `Rayleigh.Sklo.Async.UniTasks`. |
 
 ## Usage
 
@@ -97,20 +100,37 @@ public sealed class SettingsScreen : Screen
 }
 ```
 
-Add a `ScreenManagerHost` to a UI object in the scene, register the layer prefabs in its `DefaultLayerViewProvider`, and use the manager:
+Add a `ScreenManagerHost` to a UI object in the scene, register the layer prefabs in its `DefaultLayerViewProvider`, create screen groups and show screens in them:
 
 ```csharp
 var manager = screenManagerHost.Manager;
 
-manager.ToggleMain<MainScreen>();
-manager.ToggleMain<SettingsScreen>(); // BackgroundLayer is kept and transitioned
-manager.ToggleBack();                 // back to MainScreen
+// A main slot, a modal stack that blocks it, and an overlay set, drawn in this order.
+var (main, modals, overlays) = manager.AddDefaultGroups();
 
-manager.ShowModal<MessageScreen, MessageData>(new MessageData { Text = "Hello" });
-manager.HideModal();
+main.SwitchTo<MainScreen>();
+main.SwitchTo<SettingsScreen>(); // BackgroundLayer is kept and transitioned
+main.Back();                 // back to MainScreen
 
-var overlay = manager.ShowOverlay<DebugScreen>();
-manager.HideOverlay(overlay);
+modals.Push<MessageScreen, MessageData>(new MessageData { Text = "Hello" });
+modals.Pop();
+
+var overlay = overlays.Show<DebugScreen>();
+overlay.Hide();
+```
+
+Groups can also be created one by one, with their own z-order, blocking, screen type and layer view provider:
+
+```csharp
+var main = manager.AddSlot();
+var modals = manager.AddStack(blocks: new[] { main });
+var hud = manager.AddSet<HudScreen>(
+    Comparer<HudScreen>.Create((a, b) => a.Priority.CompareTo(b.Priority)),
+    GroupOrderingOptions.Before(modals));
+
+// Shows rewards one at a time, whenever the modal stack is empty and not blocked.
+var rewards = manager.AddQueue(modals);
+rewards.Enqueue<RewardScreen>(priority: 10);
 ```
 
 More examples are in [Assets/Scripts/Examples](Assets/Scripts/Examples).

@@ -1,243 +1,72 @@
-using System;
-using System.Threading;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Rayleigh.Sklo.LayerViews.Providers;
+using Rayleigh.Sklo.ScreenGroups;
 using Rayleigh.Sklo.ScreenManagers;
-using Rayleigh.Sklo.Screens;
 using UnityEngine;
-using UnityEngine.Pool;
-using Screen = Rayleigh.Sklo.Screens.Screen;
 
 namespace Rayleigh.Sklo.Async.Tasks
 {
+    /// <summary>
+    /// Screen manager of the Task flavour.
+    /// </summary>
+    /// <remarks>
+    /// Use <see cref="AsyncScreenManagerExtensions.AddDefaultGroups"/> to create the main, modal and overlay groups.
+    /// </remarks>
     public class AsyncScreenManager : BaseAsyncScreenManager<AsyncScreen, Task>
     {
         public AsyncScreenManager(ILayerViewProvider layerViewProvider, RectTransform viewsParent)
             : base(layerViewProvider, viewsParent)
         {
         }
-        
-        #region Main
 
-        public async Task<T> ToggleMain<T>(CancellationToken cancellationToken = default)
-            where T : BaseScreen, new()
-        {
-            ThrowIfScreenNotSupported<T>();
-            var screen = new T();
-            await ToggleMainScreen(screen, cancellationToken);
-            return screen;
-        }
+        /// <summary>
+        /// Adds a slot group: at most one screen, plus history.
+        /// </summary>
+        /// <param name="ordering">Where the group is placed in z-order. Above all groups by default.</param>
+        /// <param name="blocks">
+        /// Groups that can't show or hide screens while this group is not idle.
+        /// </param>
+        /// <param name="layerViewProvider">Layer view provider of the group. The manager's one by default.</param>
+        public AsyncSlotGroup<TScreen> AddSlot<TScreen>(GroupOrderingOptions ordering = default,
+            IEnumerable<BaseScreenGroup> blocks = null, ILayerViewProvider layerViewProvider = null)
+            where TScreen : AsyncScreen =>
+            AddGroup(() => new AsyncSlotGroup<TScreen>(this, layerViewProvider), ordering, blocks);
 
-        public async Task<T> ToggleMain<T, TArgs>(TArgs args, CancellationToken cancellationToken = default)
-            where T : BaseScreen, IScreenWithArgs<TArgs>, new()
-        {
-            ThrowIfScreenNotSupported<T>();
-            var screen = CreateScreen<T, TArgs>(args);
-            await ToggleMainScreen(screen, cancellationToken);
-            return screen;
-        }
+        /// <inheritdoc cref="AddSlot{TScreen}"/>
+        public AsyncSlotGroup<AsyncScreen> AddSlot(GroupOrderingOptions ordering = default,
+            IEnumerable<BaseScreenGroup> blocks = null, ILayerViewProvider layerViewProvider = null) =>
+            AddSlot<AsyncScreen>(ordering, blocks, layerViewProvider);
 
-        public async Task<BaseScreen> ToggleBack(CancellationToken cancellationToken = default)
-        {
-            if (!TryPeekInHistory(out var baseScreen))
-                return null;
+        /// <summary>
+        /// Adds a stack group: any number of screens, all displayed, only the top one can be hidden.
+        /// </summary>
+        /// <inheritdoc cref="AddSlot{TScreen}"/>
+        public AsyncStackGroup<TScreen> AddStack<TScreen>(GroupOrderingOptions ordering = default,
+            IEnumerable<BaseScreenGroup> blocks = null, ILayerViewProvider layerViewProvider = null)
+            where TScreen : AsyncScreen =>
+            AddGroup(() => new AsyncStackGroup<TScreen>(this, layerViewProvider), ordering, blocks);
 
-            await ToggleMainScreen(baseScreen, cancellationToken);
-            return baseScreen;
-        }
+        /// <inheritdoc cref="AddStack{TScreen}"/>
+        public AsyncStackGroup<AsyncScreen> AddStack(GroupOrderingOptions ordering = default,
+            IEnumerable<BaseScreenGroup> blocks = null, ILayerViewProvider layerViewProvider = null) =>
+            AddStack<AsyncScreen>(ordering, blocks, layerViewProvider);
 
-        public Task HideMain(CancellationToken cancellationToken = default)
-        {
-            if (ModalDisplayed)
-                throw new InvalidOperationException("Cannot hide the main screen while a modal screen is displayed.");
-            return MainDisplayed ? ToggleMainScreen(null, cancellationToken) : Task.CompletedTask;
-        }
+        /// <summary>
+        /// Adds a set group: any number of independent screens.
+        /// </summary>
+        /// <param name="comparer">Defines the z-order of screens. Insertion order by default.</param>
+        /// <inheritdoc cref="AddSlot{TScreen}"/>
+        public AsyncSetGroup<TScreen> AddSet<TScreen>(IComparer<TScreen> comparer = null,
+            GroupOrderingOptions ordering = default, IEnumerable<BaseScreenGroup> blocks = null,
+            ILayerViewProvider layerViewProvider = null)
+            where TScreen : AsyncScreen =>
+            AddGroup(() => new AsyncSetGroup<TScreen>(this, comparer, layerViewProvider), ordering, blocks);
 
-        private async Task ToggleMainScreen(BaseScreen screen, CancellationToken cancellationToken)
-        {
-            if (screen is Screen syncScreen)
-            {
-                base.ToggleMain(syncScreen);
-                return;
-            }
-            
-            if (!BeginToggleMain(screen, out var result))
-                return;
-            
-            using var _ = ListPool<Task>.Get(out var tasks);
-            try
-            {
-                GetToggleMainTasks(result, tasks, cancellationToken);
-                await Task.WhenAll(tasks);
-            }
-            finally
-            {
-                EndToggleMain(result);
-            }
-        }
-        
-        #endregion Main
-        
-        #region Modal
-
-        public async Task<T> ShowModal<T>(CancellationToken cancellationToken = default)
-            where T : BaseScreen, new()
-        {
-            ThrowIfScreenNotSupported<T>();
-            var screen = new T();
-            await ShowModalScreen(screen, cancellationToken);
-            return screen;
-        }
-
-        public async Task<T> ShowModal<T, TArgs>(TArgs args, CancellationToken cancellationToken = default)
-            where T : BaseScreen, IScreenWithArgs<TArgs>, new()
-        {
-            ThrowIfScreenNotSupported<T>();
-            var screen = CreateScreen<T, TArgs>(args);
-            await ShowModalScreen(screen, cancellationToken);
-            return screen;
-        }
-
-        private async Task ShowModalScreen(BaseScreen screen, CancellationToken cancellationToken)
-        {
-            if (screen is Screen syncScreen)
-            {
-                base.ShowModal(syncScreen);
-                return;
-            }
-
-            var result = BeginShowModal(screen);
-            using var _ = ListPool<Task>.Get(out var tasks);
-            try
-            {
-                GetShowTasks(result, tasks, cancellationToken);
-                await Task.WhenAll(tasks);
-            }
-            finally
-            {
-                EndShowModal(result);
-            }
-        }
-
-        public async Task HideModal(CancellationToken cancellationToken = default)
-        {
-            var screen = ModalScreen;
-
-            if (screen is Screen)
-            {
-                base.HideModal();
-                return;
-            }
-
-            var result = BeginHideModal();
-            using var _ = ListPool<Task>.Get(out var tasks);
-            try
-            {
-                GetHideTasks(result, tasks, cancellationToken);
-                await Task.WhenAll(tasks);
-            }
-            finally
-            {
-                EndHideModal(result);
-            }
-        }
-
-        #endregion Modal
-        
-        #region Overlay
-
-        public async Task<T> ShowOverlay<T>(CancellationToken cancellationToken = default)
-            where T : BaseScreen, new()
-        {
-            ThrowIfScreenNotSupported<T>();
-            var screen = new T();
-            await ShowOverlayScreen(screen, cancellationToken);
-            return screen;
-        }
-
-        public async Task<T> ShowOverlay<T, TArgs>(TArgs args, CancellationToken cancellationToken = default)
-            where T : BaseScreen, IScreenWithArgs<TArgs>, new()
-        {
-            ThrowIfScreenNotSupported<T>();
-            var screen = CreateScreen<T, TArgs>(args);
-            await ShowOverlayScreen(screen, cancellationToken);
-            return screen;
-        }
-
-        private async Task ShowOverlayScreen(BaseScreen screen, CancellationToken cancellationToken)
-        {
-            if (screen is Screen syncScreen)
-            {
-                base.ShowOverlay(syncScreen);
-                return;
-            }
-
-            var result = BeginShowOverlay(screen);
-            using var _ = ListPool<Task>.Get(out var tasks);
-            try
-            {
-                GetShowTasks(result, tasks, cancellationToken);
-                await Task.WhenAll(tasks);
-            }
-            finally
-            {
-                EndShowOverlay(result);
-            }
-        }
-
-        public async Task HideOverlay(BaseScreen screen, CancellationToken cancellationToken = default)
-        {
-            if (screen is Screen syncScreen)
-            {
-                base.HideOverlay(syncScreen);
-                return;
-            }
-
-            var result = BeginHideOverlay(screen);
-            using var _ = ListPool<Task>.Get(out var tasks);
-            try
-            {
-                GetHideTasks(result, tasks, cancellationToken);
-                await Task.WhenAll(tasks);
-            }
-            finally
-            {
-                EndHideOverlay(result);
-            }
-        }
-
-        public async Task HideAllOverlay(CancellationToken cancellationToken = default)
-        {
-            using var _1 = ListPool<Task>.Get(out var tasks);
-            using var _2 = ListPool<BeginProcessResult>.Get(out var results);
-            
-            try
-            {
-                for (var i = OverlayScreens.Count - 1; i >= 0; i--)
-                {
-                    var screen = OverlayScreens[i];
-
-                    if (screen is Screen syncScreen)
-                    {
-                        base.HideOverlay(syncScreen);
-                        continue;
-                    }
-
-                    var result = BeginHideOverlay(screen);
-                    // Record the result before invoking hooks, so it gets ended even if a hook throws synchronously.
-                    results.Add(result);
-                    GetHideTasks(result, tasks, cancellationToken);
-                }
-
-                await Task.WhenAll(tasks);
-            }
-            finally
-            {
-                for (var i = 0; i < results.Count; i++)
-                    EndHideOverlay(results[i]);
-            }
-        }
-        
-        #endregion Overlay
+        /// <inheritdoc cref="AddSet{TScreen}"/>
+        public AsyncSetGroup<AsyncScreen> AddSet(IComparer<AsyncScreen> comparer = null,
+            GroupOrderingOptions ordering = default, IEnumerable<BaseScreenGroup> blocks = null,
+            ILayerViewProvider layerViewProvider = null) =>
+            AddSet<AsyncScreen>(comparer, ordering, blocks, layerViewProvider);
     }
 }

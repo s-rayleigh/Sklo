@@ -1,4 +1,3 @@
-using Rayleigh.Sklo.ScreenManagers;
 using Rayleigh.Sklo.ScreenManagers.Hosts;
 using Sklo.Examples.Layers;
 using Sklo.Examples.Screens;
@@ -12,29 +11,29 @@ namespace Sklo.Examples
         [SerializeField]
         private ScreenManagerHost _screenManagerHost;
 
+        private ExampleGroups _groups;
         private DebugScreen _debugScreen;
         private TestOverlayScreen _testOverlayScreen;
 
-        private ScreenManager ScreenManager => _screenManagerHost.Manager;
-        
         private void Awake()
         {
-            ScreenManager.BeforeLayerShow += (layer, _) =>
+            _groups = new ExampleGroups(_screenManagerHost.Manager);
+            _groups.Manager.BeforeLayerShow += (layer, _) =>
             {
-                if (layer is IScreenManagerHolderLayer holder)
-                    holder.ScreenManager = ScreenManager;
+                if (layer is IScreenGroupsHolderLayer holder)
+                    holder.Groups = _groups;
             };
-            _debugScreen = ScreenManager.ShowOverlay<DebugScreen>();
-            ScreenManager.ToggleMain<SplashScreen>();
+            _debugScreen = _groups.Overlays.Show<DebugScreen>();
+            _groups.Main.SwitchTo<SplashScreen>(excludeFromHistory: true);
         }
 
         private void Update()
         {
-            if (Input.GetKeyDown(KeyCode.H) && ScreenManager.MainDisplayed)
-                ScreenManager.HideMain();
+            if (Input.GetKeyDown(KeyCode.H) && !_groups.Main.IsEmpty)
+                _groups.Main.Hide();
             
             if (Input.GetKeyDown(KeyCode.S))
-                ScreenManager.ToggleMain<SplashScreen>();
+                _groups.Main.SwitchTo<SplashScreen>(excludeFromHistory: true);
             
             if (Input.GetKeyDown(KeyCode.D))
                 _debugScreen.ToggleDebugInfo();
@@ -43,11 +42,11 @@ namespace Sklo.Examples
             {
                 if (_testOverlayScreen is null)
                 {
-                    _testOverlayScreen = ScreenManager.ShowOverlay<TestOverlayScreen>();
+                    _testOverlayScreen = _groups.Overlays.Show<TestOverlayScreen>();
                 }
                 else
                 {
-                    ScreenManager.HideOverlay(_testOverlayScreen);
+                    _testOverlayScreen.Hide();
                     _testOverlayScreen = null;
                 }
             }

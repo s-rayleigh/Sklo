@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Rayleigh.Sklo.Screens;
 
 namespace Rayleigh.Sklo.Async.UniTasks
@@ -6,8 +7,9 @@ namespace Rayleigh.Sklo.Async.UniTasks
     /// An async screen that is shown with arguments of type <typeparamref name="TArgs"/>.
     /// </summary>
     /// <remarks>
-    /// Show it with screen manager overloads that accept arguments. The screen keeps its arguments,
+    /// Show it with group overloads that accept arguments. The screen keeps its arguments,
     /// so it is composed with the same arguments when it is shown again from the history.
+    /// Two screens of the same type are the same if their arguments are equal, see <see cref="BaseScreen.SameAs"/>.
     /// </remarks>
     /// <typeparam name="TArgs">Type of the arguments the screen expects.</typeparam>
     public abstract class AsyncScreen<TArgs> : AsyncScreen, IScreenWithArgs<TArgs>, IScreenArgsReceiver<TArgs>
@@ -20,6 +22,9 @@ namespace Rayleigh.Sklo.Async.UniTasks
         protected TArgs Args { get; private set; }
 
         bool IScreenArgsReceiver.HasArgs => _hasArgs;
+
+        bool IScreenArgsReceiver.ArgsEqual(IScreenArgsReceiver other) =>
+            other is AsyncScreen<TArgs> screen && EqualityComparer<TArgs>.Default.Equals(Args, screen.Args);
 
         void IScreenArgsReceiver<TArgs>.SetArgs(TArgs args)
         {

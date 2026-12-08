@@ -1,4 +1,4 @@
-using Rayleigh.Sklo;
+using Rayleigh.Sklo.ScreenGroups;
 using Rayleigh.Sklo.LayerViews;
 using UnityEngine;
 using UnityEngine.UI;
@@ -19,11 +19,11 @@ namespace Sklo.Examples.Layers.Views
         [SerializeField]
         private Color _overlayBgColor = Color.clear;
 
-        public void UpdateColor(DisplayType displayType) => _backgroundImage.color = displayType switch
+        public void UpdateColor(IScreenGroup group) => _backgroundImage.color = group switch
         {
-            DisplayType.Main => _mainBgColor,
-            DisplayType.Modal => _modalBgColor,
-            DisplayType.Overlay => _overlayBgColor,
+            ISlotGroup => _mainBgColor,
+            IStackGroup => _modalBgColor,
+            ISetGroup => _overlayBgColor,
             _ => _backgroundImage.color
         };
     }

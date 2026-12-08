@@ -6,13 +6,17 @@ namespace Rayleigh.Sklo.Screens
 {
     public abstract class BaseScreen<TLayer> : BaseScreen where TLayer : BaseScreenLayer
     {
-        internal override void Compose(LayerManager layerManager, HashSet<BaseScreenLayer> layers,
-            List<PendingLayerArgs> pendingLayerArgs, RectTransform parent, ulong opId)
+        internal override void Compose(LayerManager layerManager, ScreenOperation operation,
+            List<PendingLayerArgs> pendingLayerArgs, RectTransform parent)
         {
-            base.Compose(layerManager, layers, pendingLayerArgs, parent, opId);
-            OnCompose(new ScreenCompositor<TLayer>(layerManager, layers, pendingLayerArgs, parent, opId));
+            base.Compose(layerManager, operation, pendingLayerArgs, parent);
+            OnCompose(new ScreenCompositor<TLayer>(layerManager, operation, pendingLayerArgs, parent));
         }
 
+        /// <summary>
+        /// Adds layers to the screen. The order in which layers are added is their z-order,
+        /// the first added layer is at the back.
+        /// </summary>
         protected abstract void OnCompose(ScreenCompositor<TLayer> compositor);
     }
 }

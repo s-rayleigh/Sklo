@@ -1,11 +1,18 @@
-using System;
+using System.Collections.Generic;
 using Rayleigh.Sklo.LayerViews.Providers;
-using Rayleigh.Sklo.Screens;
+using Rayleigh.Sklo.ScreenGroups;
+using Rayleigh.Sklo.ScreenGroups.Queues;
 using UnityEngine;
 using Screen = Rayleigh.Sklo.Screens.Screen;
 
 namespace Rayleigh.Sklo.ScreenManagers
 {
+    /// <summary>
+    /// Screen manager of the synchronous flavour.
+    /// </summary>
+    /// <remarks>
+    /// Use <see cref="ScreenManagerExtensions.AddDefaultGroups"/> to create the main, modal and overlay groups.
+    /// </remarks>
     public class ScreenManager : BaseScreenManager
     {
         public ScreenManager(ILayerViewProvider layerViewProvider, RectTransform viewsParent)
@@ -13,86 +20,58 @@ namespace Rayleigh.Sklo.ScreenManagers
         {
         }
 
-        #region Main
+        /// <summary>
+        /// Adds a slot group: at most one screen, plus history.
+        /// </summary>
+        /// <param name="ordering">Where the group is placed in z-order. Above all groups by default.</param>
+        /// <param name="blocks">
+        /// Groups that can't show or hide screens while this group is not idle.
+        /// </param>
+        /// <param name="layerViewProvider">Layer view provider of the group. The manager's one by default.</param>
+        public SlotGroup<TScreen> AddSlot<TScreen>(GroupOrderingOptions ordering = default,
+            IEnumerable<BaseScreenGroup> blocks = null, ILayerViewProvider layerViewProvider = null)
+            where TScreen : Screen =>
+            AddGroup(() => new SlotGroup<TScreen>(this, layerViewProvider), ordering, blocks);
 
-        public T ToggleMain<T>() where T : Screen, new()
-        {
-            var screen = new T();
-            ToggleMain(screen);
-            return screen;
-        }
+        /// <inheritdoc cref="AddSlot{TScreen}"/>
+        public SlotGroup<Screen> AddSlot(GroupOrderingOptions ordering = default,
+            IEnumerable<BaseScreenGroup> blocks = null, ILayerViewProvider layerViewProvider = null) =>
+            AddSlot<Screen>(ordering, blocks, layerViewProvider);
 
-        public T ToggleMain<T, TArgs>(TArgs args) where T : Screen, IScreenWithArgs<TArgs>, new()
-        {
-            var screen = CreateScreen<T, TArgs>(args);
-            ToggleMain(screen);
-            return screen;
-        }
+        /// <summary>
+        /// Adds a stack group: any number of screens, all displayed, only the top one can be hidden.
+        /// </summary>
+        /// <inheritdoc cref="AddSlot{TScreen}"/>
+        public StackGroup<TScreen> AddStack<TScreen>(GroupOrderingOptions ordering = default,
+            IEnumerable<BaseScreenGroup> blocks = null, ILayerViewProvider layerViewProvider = null)
+            where TScreen : Screen =>
+            AddGroup(() => new StackGroup<TScreen>(this, layerViewProvider), ordering, blocks);
 
-        public Screen ToggleBack()
-        {
-            if (!TryPeekInHistory(out var baseScreen))
-                return null;
-            var screen = (Screen)baseScreen;
-            base.ToggleMain(screen);
-            return screen;
-        }
-        
-        public void HideMain()
-        {
-            if (ModalDisplayed)
-                throw new InvalidOperationException("Cannot hide the main screen while a modal screen is displayed.");
-            if (!MainDisplayed)
-                return;
-            base.ToggleMain(null);
-        }
-        
-        #endregion Main
+        /// <inheritdoc cref="AddStack{TScreen}"/>
+        public StackGroup<Screen> AddStack(GroupOrderingOptions ordering = default,
+            IEnumerable<BaseScreenGroup> blocks = null, ILayerViewProvider layerViewProvider = null) =>
+            AddStack<Screen>(ordering, blocks, layerViewProvider);
 
-        #region Modal
+        /// <summary>
+        /// Adds a set group: any number of independent screens.
+        /// </summary>
+        /// <param name="comparer">Defines the z-order of screens. Insertion order by default.</param>
+        /// <inheritdoc cref="AddSlot{TScreen}"/>
+        public SetGroup<TScreen> AddSet<TScreen>(IComparer<TScreen> comparer = null,
+            GroupOrderingOptions ordering = default, IEnumerable<BaseScreenGroup> blocks = null,
+            ILayerViewProvider layerViewProvider = null)
+            where TScreen : Screen =>
+            AddGroup(() => new SetGroup<TScreen>(this, comparer, layerViewProvider), ordering, blocks);
 
-        public T ShowModal<T>() where T : Screen, new()
-        {
-            var screen = new T();
-            ShowModal(screen);
-            return screen;
-        }
+        /// <inheritdoc cref="AddSet{TScreen}"/>
+        public SetGroup<Screen> AddSet(IComparer<Screen> comparer = null, GroupOrderingOptions ordering = default,
+            IEnumerable<BaseScreenGroup> blocks = null, ILayerViewProvider layerViewProvider = null) =>
+            AddSet<Screen>(comparer, ordering, blocks, layerViewProvider);
 
-        public T ShowModal<T, TArgs>(TArgs args) where T : Screen, IScreenWithArgs<TArgs>, new()
-        {
-            var screen = CreateScreen<T, TArgs>(args);
-            ShowModal(screen);
-            return screen;
-        }
-
-        public new void HideModal() => base.HideModal();
-        
-        #endregion Modal
-
-        #region Overlay
-        
-        public T ShowOverlay<T>() where T : Screen, new()
-        {
-            var screen = new T();
-            ShowOverlay(screen);
-            return screen;
-        }
-
-        public T ShowOverlay<T, TArgs>(TArgs args) where T : Screen, IScreenWithArgs<TArgs>, new()
-        {
-            var screen = CreateScreen<T, TArgs>(args);
-            ShowOverlay(screen);
-            return screen;
-        }
-
-        public new void HideOverlay(BaseScreen screen) => base.HideOverlay(screen);
-
-        public void HideAllOverlay()
-        {
-            for (var i = OverlayScreens.Count - 1; i >= 0; i--)
-                HideOverlay(OverlayScreens[i]);
-        }
-        
-        #endregion Overlay
+        /// <summary>
+        /// Adds a queue that shows screens in the target group one at a time.
+        /// </summary>
+        public ScreenQueue<TScreen> AddQueue<TScreen>(ScreenGroup<TScreen> target) where TScreen : Screen =>
+            AddQueueInternal<TScreen>(target);
     }
 }

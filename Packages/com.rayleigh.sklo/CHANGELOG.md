@@ -6,6 +6,66 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Screen groups that replace the fixed main, modal and overlay display types. A manager can have any number of them, each with its own z-order (`GroupOrderingOptions`), blocking (`blocks:`), screen type and layer view provider:
+  - `SlotGroup` (`AddSlot`): at most one screen, plus history. `SwitchTo`, `Back`, `Hide`.
+  - `StackGroup` (`AddStack`): several screens displayed at once, only the top one can be hidden. `Push`, `Pop`, `Replace`, `HideAll`.
+  - `SetGroup` (`AddSet`): independent screens ordered by a comparer. `Show`, `Hide`, `HideAll`.
+  - Async counterparts `AsyncSlotGroup`, `AsyncStackGroup` and `AsyncSetGroup` in both async assemblies.
+- `AddDefaultGroups` extension that creates the main slot, the modal stack and the overlay set of 0.4.
+- `ScreenQueue` (`AddQueue`): shows screens in a group one at a time, by priority, and reports errors through `ShowFailed`.
+- `IScreenGroup`, `ISlotGroup`, `IStackGroup` and `ISetGroup` read-only interfaces with `IsEmpty`, `IsBusy`, `IsIdle`, `IsBlocked` and the show/hide events of a single group.
+- `Screen.Hide()` and `AsyncScreen.Hide(cancellationToken)` that hide a screen from its group.
+- `BaseScreenLayer.Screen`, the screen a layer currently belongs to, and its typed versions in `ScreenLayer` and `AsyncScreenLayer`.
+- `AfterLayerShow` and `AfterLayerHide` events.
+- Groups can be destroyed with `Destroy` / `DestroyAsync`. Disposing the manager destroys all its groups.
+- PlayMode tests of the package (`Rayleigh.Sklo.Tests` assembly).
+
+### Changed
+
+- **Breaking:** screens are shown and hidden through screen groups instead of the screen manager. See the migration table below.
+- **Breaking:** screen manager events pass the `IScreenGroup` instead of the `DisplayType`.
+- **Breaking:** `BaseScreen.SameAs` also compares the arguments of screens with arguments, so a slot shows a screen of the same type with different arguments, and keeps both in history.
+- **Breaking:** async groups accept only async screens. The async managers no longer show synchronous screens.
+- The order in which a screen's compositor adds layers is their z-order, including transitional layers reused from the previous screen.
+- While a screen replaces another one, each outgoing layer stays right above the layer it was placed above, and above the incoming layers that take its place, so it can animate out on top of them. With no transitional layers, the new screen is placed below the old one.
+- `BaseScreen.Layers` lists the layers back to front.
+- Adding a second layer of the same type to a screen throws an `InvalidOperationException` from the compositor, before a view is created for it.
+- Each group has its own layers. The global operation id is replaced by layers owned by each operation.
+
+### Removed
+
+- **Breaking:** `DisplayType`, `BaseScreen.DisplayType` and `BaseScreenLayer.DisplayType`. Use `BaseScreen.Group`.
+- **Breaking:** `BaseScreen.ExcludeFromHistory`. Use the `excludeFromHistory` parameter of `SlotGroup.SwitchTo`.
+- **Breaking:** `BaseScreen.OverlayPriority`. Use the comparer of `AddSet`.
+- **Breaking:** `ToggleMain`, `ToggleBack`, `HideMain`, `ShowModal`, `HideModal`, `ShowOverlay`, `HideOverlay`, `HideAllOverlay`, `MainScreen`, `MainDisplayed`, `ModalScreen`, `ModalDisplayed` and `OverlayScreens` of the screen managers.
+
+### Fixed
+
+- An exception while showing or hiding a screen synchronously, or while composing a screen, no longer leaves the manager unable to start another operation.
+
+### Migration
+
+| 0.4 | 0.5 |
+|---|---|
+| — | `var (main, modals, overlays) = manager.AddDefaultGroups();` |
+| `ToggleMain<T>()` | `main.SwitchTo<T>()` |
+| `ToggleBack()` | `main.Back()` |
+| `HideMain()` | `main.Hide()` |
+| `MainScreen`, `MainDisplayed` | `main.Current`, `!main.IsEmpty` |
+| `ShowModal<T>()` | `modals.Push<T>()` |
+| `HideModal()` | `modals.Pop()` |
+| `ModalScreen`, `ModalDisplayed` | `modals.Top`, `!modals.IsEmpty` |
+| `ShowOverlay<T>()` | `overlays.Show<T>()` |
+| `HideOverlay(screen)` | `overlays.Hide(screen)` or `screen.Hide()` |
+| `HideAllOverlay()` | `overlays.HideAll()` |
+| `OverlayScreens` | `overlays.Screens` |
+| `BaseScreen.DisplayType` | `BaseScreen.Group` |
+| `override ExcludeFromHistory` | `main.SwitchTo<T>(excludeFromHistory: true)` |
+| `override OverlayPriority` | A property on a project overlay base class, sorted by `AddSet<TScreen>(comparer)` |
+| `event Action<…, DisplayType>` | `event Action<…, IScreenGroup>` |
+
 ## [0.4.0] - 2026-11-11
 
 ### Added

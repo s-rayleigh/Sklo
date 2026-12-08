@@ -1,18 +1,17 @@
 using System;
 using System.Collections;
 using Rayleigh.Sklo.Layers;
-using Rayleigh.Sklo.ScreenManagers;
 using Sklo.Examples.Layers.Views;
 using Sklo.Examples.Screens;
 using UnityEngine;
 
 namespace Sklo.Examples.Layers
 {
-    public sealed class SplashLayer : ScreenLayer<SplashLayer, SplashLayerView>, IScreenManagerHolderLayer
+    public sealed class SplashLayer : ScreenLayer<SplashLayer, SplashLayerView>, IScreenGroupsHolderLayer
     {
         private const float ShowDuration = 3f;
         
-        public ScreenManager ScreenManager { get; set; }
+        public ExampleGroups Groups { get; set; }
 
         protected override void OnShow()
         {
@@ -36,7 +35,7 @@ namespace Sklo.Examples.Layers
                 yield return null;
             }
 
-            ScreenManager.ToggleMain<MainScreen>();
+            Groups.Main.SwitchTo<MainScreen>();
         }
     }
 }

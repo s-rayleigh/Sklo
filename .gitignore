@@ -13,6 +13,9 @@
 # Recordings can get excessive in size
 /[Rr]ecordings/
 
+# Code Coverage package results and reports
+/[Cc]ode[Cc]overage/
+
 # Uncomment this line if you wish to ignore the asset store tools plugin
 # /[Aa]ssets/AssetStoreTools*
 

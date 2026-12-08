@@ -17,7 +17,7 @@ namespace Rayleigh.Sklo.Layers
         /// Do not call it yourself.
         /// </summary>
         /// <remarks>
-        /// Called after the layer is initialized (its view is created, its display type is set
+        /// Called after the layer is initialized (its view is created, its screen is set
         /// and <c>BeforeLayerShow</c> handlers are invoked), and before the layer is shown or transitioned.
         /// A transitional layer receives the arguments of the next screen again before its transition.
         /// </remarks>
