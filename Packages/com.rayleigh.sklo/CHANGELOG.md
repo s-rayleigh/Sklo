@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Awaitable flavour (`Rayleigh.Sklo.Async.Awaitables` assembly) built on Unity's `Awaitable`, with the same API as the Task and UniTask flavours. It compiles only in Unity 6 and newer; in older versions the assembly is skipped.
+
 ## [0.5.0] - 2026-12-08
 
 ### Added
