@@ -25,7 +25,7 @@ namespace Rayleigh.Sklo.Async.Awaitables
             {
                 var token = group.GetOperationToken(cancellationToken, out linkedSource);
                 using var _ = ListPool<Awaitable>.Get(out var tasks);
-                AsyncScreenGroup<TScreen, Awaitable>.CollectTasks(operation, tasks, token);
+                AsyncScreenGroup<TScreen, Awaitable>.StartCallbacks(operation, tasks, token);
                 await WhenAll(tasks);
             }
             finally

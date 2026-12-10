@@ -23,7 +23,7 @@ namespace Rayleigh.Sklo.Async.UniTasks
             {
                 var token = group.GetOperationToken(cancellationToken, out linkedSource);
                 using var _ = ListPool<UniTask>.Get(out var tasks);
-                AsyncScreenGroup<TScreen, UniTask>.CollectTasks(operation, tasks, token);
+                AsyncScreenGroup<TScreen, UniTask>.StartCallbacks(operation, tasks, token);
                 await UniTask.WhenAll(tasks);
             }
             finally

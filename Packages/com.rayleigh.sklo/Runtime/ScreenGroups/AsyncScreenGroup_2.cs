@@ -72,7 +72,7 @@ namespace Rayleigh.Sklo.ScreenGroups
         /// <summary>
         /// Starts the callbacks of the operation's screens and layers.
         /// </summary>
-        internal static void CollectTasks(ScreenOperation operation, List<TTask> tasks,
+        internal static void StartCallbacks(ScreenOperation operation, List<TTask> tasks,
             CancellationToken cancellationToken)
         {
             for (var i = 0; i < operation.HiddenScreens.Count; i++)

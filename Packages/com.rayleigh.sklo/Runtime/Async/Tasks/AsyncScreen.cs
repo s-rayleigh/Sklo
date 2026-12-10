@@ -47,7 +47,7 @@ namespace Rayleigh.Sklo.Async.Tasks
         /// is allowed, but the screen group completes the operation anyway and rethrows the exception
         /// to its caller, so leave the screen in that state before throwing.
         /// </param>
-        protected virtual Task OnShow(CancellationToken cancellationToken) => Task.CompletedTask;
+        protected virtual Task OnShow(CancellationToken cancellationToken) => Flavour.Completed();
 
         /// <summary>
         /// Called when the screen is being hidden. Override it to play a disappearance animation
@@ -64,7 +64,7 @@ namespace Rayleigh.Sklo.Async.Tasks
         /// is allowed, but the screen group completes the operation anyway and rethrows the exception
         /// to its caller, so leave the screen in that state before throwing.
         /// </param>
-        protected virtual Task OnHide(CancellationToken cancellationToken) => Task.CompletedTask;
+        protected virtual Task OnHide(CancellationToken cancellationToken) => Flavour.Completed();
         
         Task IAsyncScreen<Task>.NotifyHidden(CancellationToken cancellationToken) => NotifyHidden(cancellationToken);
         Task IAsyncScreen<Task>.NotifyShown(CancellationToken cancellationToken) => NotifyShown(cancellationToken);
