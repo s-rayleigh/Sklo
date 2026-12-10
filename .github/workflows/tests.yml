@@ -93,6 +93,10 @@ jobs:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          # The action looks up the latest game-ci CLI release through the GitHub API. Without a token
+          # that call shares the unauthenticated limit of the runner's IP with other repositories' jobs
+          # and fails with 403 when it is used up. v4.4.0 reads the token only from this variable.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: ${{ matrix.project }}
           testMode: playmode
