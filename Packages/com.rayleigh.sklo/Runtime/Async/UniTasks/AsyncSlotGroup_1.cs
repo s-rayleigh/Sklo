@@ -1,3 +1,6 @@
+// Generated from Runtime/Async/Tasks/AsyncSlotGroup_1.cs by Tools/sync-flavours.sh.
+// Edit that file and rerun the script instead of this one.
+
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading;
@@ -51,17 +54,13 @@ namespace Rayleigh.Sklo.Async.UniTasks
         /// <param name="excludeFromHistory">Don't add the screen to the history when it is left.</param>
         /// <param name="cancellationToken">Makes the callbacks finish immediately.</param>
         public UniTask<T> SwitchTo<T>(bool excludeFromHistory = false, CancellationToken cancellationToken = default)
-            where T : TScreen, new()
-        {
-            return SwitchToScreen(new T(), excludeFromHistory, cancellationToken);
-        }
+            where T : TScreen, new() =>
+            SwitchToScreen(new T(), excludeFromHistory, cancellationToken);
 
         /// <inheritdoc cref="SwitchTo{T}"/>
         public UniTask<T> SwitchTo<T, TArgs>(TArgs args, bool excludeFromHistory = false,
-            CancellationToken cancellationToken = default) where T : TScreen, IScreenWithArgs<TArgs>, new()
-        {
-            return SwitchToScreen(ScreenArgs.Create<T, TArgs>(args), excludeFromHistory, cancellationToken);
-        }
+            CancellationToken cancellationToken = default) where T : TScreen, IScreenWithArgs<TArgs>, new() =>
+            SwitchToScreen(ScreenArgs.Create<T, TArgs>(args), excludeFromHistory, cancellationToken);
 
         /// <summary>
         /// Shows the screen at the top of the history, with the arguments it was shown with.
@@ -90,8 +89,7 @@ namespace Rayleigh.Sklo.Async.UniTasks
             AsyncGroupOperations.Destroy(this, cancellationToken);
 
         private async UniTask<T> SwitchToScreen<T>(T screen, bool excludeFromHistory,
-            CancellationToken cancellationToken)
-            where T : TScreen
+            CancellationToken cancellationToken) where T : TScreen
         {
             var operation = Core.BeginShow(screen, excludeFromHistory);
             if (operation is null)
@@ -100,9 +98,9 @@ namespace Rayleigh.Sklo.Async.UniTasks
             return screen;
         }
 
-        internal override void ShowQueued(TScreen screen, Action<TScreen, Exception> showFailed) => AsyncGroupOperations
-            .ShowQueued(SwitchToScreen(screen, false, CancellationToken.None), screen, showFailed)
-            .Forget();
+        internal override void ShowQueued(TScreen screen, Action<TScreen, Exception> showFailed) =>
+            AsyncGroupOperations.ShowQueued(SwitchToScreen(screen, false, CancellationToken.None), screen, showFailed)
+                .Forget();
 
         internal override void DestroyOnDispose()
         {
@@ -110,9 +108,11 @@ namespace Rayleigh.Sklo.Async.UniTasks
                 DestroyAsync(new CancellationToken(true)).Forget();
         }
 
-        UniTask IAsyncScreenGroup.HideScreen(AsyncScreen screen, CancellationToken cancellationToken) =>
-            Core.Current != screen
-                ? throw new InvalidOperationException("The screen is not the current screen of the slot.")
-                : Hide(cancellationToken);
+        UniTask IAsyncScreenGroup.HideScreen(AsyncScreen screen, CancellationToken cancellationToken)
+        {
+            if (Core.Current != screen)
+                throw new InvalidOperationException("The screen is not the current screen of the slot.");
+            return Hide(cancellationToken);
+        }
     }
 }

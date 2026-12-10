@@ -1,3 +1,6 @@
+// Generated from Runtime/Async/Tasks/AsyncScreenLayer_2.cs by Tools/sync-flavours.sh.
+// Edit that file and rerun the script instead of this one.
+
 using System;
 using Rayleigh.Sklo.LayerViews;
 

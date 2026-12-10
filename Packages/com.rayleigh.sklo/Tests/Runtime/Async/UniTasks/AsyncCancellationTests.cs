@@ -1,3 +1,6 @@
+// Generated from Tests/Runtime/Async/Tasks/AsyncCancellationTests.cs by Tools/sync-flavours.sh.
+// Edit that file and rerun the script instead of this one.
+
 using System;
 using System.Collections;
 using System.Linq;

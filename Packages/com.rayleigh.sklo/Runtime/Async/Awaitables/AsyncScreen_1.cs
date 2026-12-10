@@ -1,3 +1,6 @@
+// Generated from Runtime/Async/Tasks/AsyncScreen_1.cs by Tools/sync-flavours.sh.
+// Edit that file and rerun the script instead of this one.
+
 using System.Collections.Generic;
 using Rayleigh.Sklo.Screens;
 

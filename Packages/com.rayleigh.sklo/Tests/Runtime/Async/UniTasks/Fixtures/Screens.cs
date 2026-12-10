@@ -1,3 +1,6 @@
+// Generated from Tests/Runtime/Async/Tasks/Fixtures/Screens.cs by Tools/sync-flavours.sh.
+// Edit that file and rerun the script instead of this one.
+
 using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;

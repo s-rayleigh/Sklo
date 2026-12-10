@@ -1,7 +1,10 @@
+// Generated from Runtime/Async/Tasks/AsyncScreen.cs by Tools/sync-flavours.sh.
+// Edit that file and rerun the script instead of this one.
+
 using System;
 using System.Threading;
-using UnityEngine;
 using Rayleigh.Sklo.Screens;
+using UnityEngine;
 
 namespace Rayleigh.Sklo.Async.Awaitables
 {
@@ -47,7 +50,7 @@ namespace Rayleigh.Sklo.Async.Awaitables
         /// is allowed, but the screen group completes the operation anyway and rethrows the exception
         /// to its caller, so leave the screen in that state before throwing.
         /// </param>
-        protected virtual Awaitable OnShow(CancellationToken cancellationToken) => AwaitableExtensions.Completed();
+        protected virtual Awaitable OnShow(CancellationToken cancellationToken) => Flavour.Completed();
 
         /// <summary>
         /// Called when the screen is being hidden. Override it to play a disappearance animation
@@ -64,7 +67,7 @@ namespace Rayleigh.Sklo.Async.Awaitables
         /// is allowed, but the screen group completes the operation anyway and rethrows the exception
         /// to its caller, so leave the screen in that state before throwing.
         /// </param>
-        protected virtual Awaitable OnHide(CancellationToken cancellationToken) => AwaitableExtensions.Completed();
+        protected virtual Awaitable OnHide(CancellationToken cancellationToken) => Flavour.Completed();
         
         Awaitable IAsyncScreen<Awaitable>.NotifyHidden(CancellationToken cancellationToken) => NotifyHidden(cancellationToken);
         Awaitable IAsyncScreen<Awaitable>.NotifyShown(CancellationToken cancellationToken) => NotifyShown(cancellationToken);

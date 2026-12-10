@@ -15,7 +15,7 @@ A *screen* is a plain C# class that declares which *layers* it consists of. Each
 - Shared transitional layers stay on screen during a switch and get a transition callback instead of being recreated
 - Back navigation through the history of a slot
 - Typed arguments for screens and layers
-- Sync API plus async variants for `Task` and [UniTask](https://github.com/Cysharp/UniTask), with cancellation support
+- Sync API plus async variants for [Task](https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task?view=netstandard-2.1), [UniTask](https://github.com/Cysharp/UniTask), and [Awaitables](https://docs.unity.com/en-us/engine/6000.0/script-reference/unityengine/awaitable), with cancellation support
 - Pluggable layer view source (plain prefabs by default; Addressables, pooling, etc. via a custom provider)
 
 ## Purpose
@@ -58,6 +58,9 @@ The part after `#` is the release tag. Without it, the package follows the `main
 
 The UniTask variant of the async API becomes available automatically when the [`com.cysharp.unitask`](https://github.com/Cysharp/UniTask) package is installed.
 
+### Awaitable support
+The Awaitable variant of the async API becomes available automatically in Unity 6 or newer.
+
 ## Main components
 
 | Component | Role |
@@ -70,7 +73,7 @@ The UniTask variant of the async API becomes available automatically when the [`
 | `ScreenQueue` | Shows queued screens in a group one at a time, when it is empty and not blocked. |
 | `ScreenManagerHost` | Scene component that creates the manager and holds the parent for views. |
 | `ILayerViewProvider` | Supplies and releases view instances. `DefaultLayerViewProvider` instantiates from a list of prefabs. |
-| `AsyncScreen`, `AsyncScreenLayer`, `AsyncScreenManager`, `Async*Group` | Awaitable counterparts in `Rayleigh.Sklo.Async.Tasks` and `Rayleigh.Sklo.Async.UniTasks`. |
+| `AsyncScreen`, `AsyncScreenLayer`, `AsyncScreenManager`, `Async*Group` | Awaitable counterparts in `Rayleigh.Sklo.Async.Tasks`, `Rayleigh.Sklo.Async.UniTasks`, and `Rayleigh.Sklo.Async.Awaitables`. |
 
 ## Usage
 

@@ -1,12 +1,15 @@
+// Generated from Runtime/Async/Tasks/AsyncStackGroup_1.cs by Tools/sync-flavours.sh.
+// Edit that file and rerun the script instead of this one.
+
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading;
-using UnityEngine;
 using Rayleigh.Sklo.LayerViews.Providers;
 using Rayleigh.Sklo.ScreenGroups;
 using Rayleigh.Sklo.ScreenGroups.Cores;
 using Rayleigh.Sklo.ScreenManagers;
 using Rayleigh.Sklo.Screens;
+using UnityEngine;
 
 namespace Rayleigh.Sklo.Async.Awaitables
 {
@@ -17,7 +20,6 @@ namespace Rayleigh.Sklo.Async.Awaitables
     /// <remarks>
     /// A returned task finishes when the operation is complete. Cancellation makes the callbacks of screens and
     /// layers finish immediately, but the operation still happens.
-    /// An <see cref="Awaitable"/> is pooled by Unity, so await a returned one only once.
     /// </remarks>
     public sealed class AsyncStackGroup<TScreen> : AsyncScreenGroup<TScreen, Awaitable>, IStackGroup, IAsyncScreenGroup
         where TScreen : AsyncScreen

@@ -1,3 +1,6 @@
+// Generated from Runtime/Async/Tasks/AsyncGroupOperations.cs by Tools/sync-flavours.sh.
+// Edit that file and rerun the script instead of this one.
+
 using System;
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
@@ -17,8 +20,8 @@ namespace Rayleigh.Sklo.Async.Awaitables
         /// <summary>
         /// Notifies screens and layers of the operation, awaits them and ends the operation.
         /// </summary>
-        public static async Awaitable Run<TScreen>(AsyncScreenGroup<TScreen, Awaitable> group,
-            ScreenOperation operation, CancellationToken cancellationToken) where TScreen : BaseScreen
+        public static async Awaitable Run<TScreen>(AsyncScreenGroup<TScreen, Awaitable> group, ScreenOperation operation,
+            CancellationToken cancellationToken) where TScreen : BaseScreen
         {
             CancellationTokenSource linkedSource = null;
             try
@@ -61,7 +64,7 @@ namespace Rayleigh.Sklo.Async.Awaitables
                 using (cancellationToken.Register(group.CancelOperations))
                 {
                     while (group.IsBusy)
-                        await WhenOperationsCompleted(group);
+                        await Flavour.WhenOperationsCompleted(group);
 
                     var operation = group.BeginDestroyHide();
                     if (operation is not null)
@@ -76,43 +79,39 @@ namespace Rayleigh.Sklo.Async.Awaitables
 
         /// <summary>
         /// Awaits every callback, even after one of them fails, so the operation never ends while a callback is
-        /// still running. Then rethrows the first exception.
+        /// still running. Then rethrows the first exception of a failed callback or, if none failed, the first
+        /// <see cref="OperationCanceledException"/>.
         /// </summary>
         /// <remarks>
-        /// Unity has no <c>Awaitable.WhenAll</c>. The callbacks are already running, so awaiting them one by one
-        /// takes as long as awaiting them together. Each awaitable is awaited exactly once, as Awaitable requires.
+        /// The callbacks are already running, so awaiting them one by one takes as long as awaiting them together.
+        /// Each task is awaited exactly once, which pooled task types require.
         /// </remarks>
         private static async Awaitable WhenAll(List<Awaitable> tasks)
         {
-            Exception error = null;
+            Exception fault = null;
+            OperationCanceledException cancellation = null;
+            
             for (var i = 0; i < tasks.Count; i++)
             {
                 try
                 {
                     await tasks[i];
                 }
+                catch (OperationCanceledException exception)
+                {
+                    cancellation ??= exception;
+                }
                 catch (Exception exception)
                 {
-                    error ??= exception;
+                    // TODO: pass the faults after the first one to the error reporting API once it exists.
+                    // Don't log them: the library leaves logging to its users.
+                    fault ??= exception;
                 }
             }
 
+            var error = fault ?? cancellation;
             if (error is not null)
                 ExceptionDispatchInfo.Capture(error).Throw();
-        }
-
-        private static Awaitable WhenOperationsCompleted(BaseScreenGroup group)
-        {
-            var source = new AwaitableCompletionSource();
-
-            void OnCompleted()
-            {
-                group.OperationsCompleted -= OnCompleted;
-                source.TrySetResult();
-            }
-
-            group.OperationsCompleted += OnCompleted;
-            return source.Awaitable;
         }
     }
 }

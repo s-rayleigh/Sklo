@@ -1,5 +1,5 @@
 // The only test source that differs between the async flavours. The other sources of this assembly are copied to
-// Tests/Runtime/Async/UniTasks with Task renamed to UniTask: run Tools/sync-unitask-tests.sh after changing them.
+// the other flavours with Task renamed: run Tools/sync-flavours.sh after changing them.
 
 using System;
 using System.Collections.Generic;

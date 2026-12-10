@@ -1,12 +1,15 @@
+// Generated from Runtime/Async/Tasks/AsyncSlotGroup_1.cs by Tools/sync-flavours.sh.
+// Edit that file and rerun the script instead of this one.
+
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading;
-using UnityEngine;
 using Rayleigh.Sklo.LayerViews.Providers;
 using Rayleigh.Sklo.ScreenGroups;
 using Rayleigh.Sklo.ScreenGroups.Cores;
 using Rayleigh.Sklo.ScreenManagers;
 using Rayleigh.Sklo.Screens;
+using UnityEngine;
 
 namespace Rayleigh.Sklo.Async.Awaitables
 {
@@ -17,7 +20,6 @@ namespace Rayleigh.Sklo.Async.Awaitables
     /// <remarks>
     /// A returned task finishes when the operation is complete. Cancellation makes the callbacks of screens and
     /// layers finish immediately, but the operation still happens.
-    /// An <see cref="Awaitable"/> is pooled by Unity, so await a returned one only once.
     /// </remarks>
     public sealed class AsyncSlotGroup<TScreen> : AsyncScreenGroup<TScreen, Awaitable>, ISlotGroup, IAsyncScreenGroup
         where TScreen : AsyncScreen
@@ -52,17 +54,13 @@ namespace Rayleigh.Sklo.Async.Awaitables
         /// <param name="excludeFromHistory">Don't add the screen to the history when it is left.</param>
         /// <param name="cancellationToken">Makes the callbacks finish immediately.</param>
         public Awaitable<T> SwitchTo<T>(bool excludeFromHistory = false, CancellationToken cancellationToken = default)
-            where T : TScreen, new()
-        {
-            return SwitchToScreen(new T(), excludeFromHistory, cancellationToken);
-        }
+            where T : TScreen, new() =>
+            SwitchToScreen(new T(), excludeFromHistory, cancellationToken);
 
         /// <inheritdoc cref="SwitchTo{T}"/>
         public Awaitable<T> SwitchTo<T, TArgs>(TArgs args, bool excludeFromHistory = false,
-            CancellationToken cancellationToken = default) where T : TScreen, IScreenWithArgs<TArgs>, new()
-        {
-            return SwitchToScreen(ScreenArgs.Create<T, TArgs>(args), excludeFromHistory, cancellationToken);
-        }
+            CancellationToken cancellationToken = default) where T : TScreen, IScreenWithArgs<TArgs>, new() =>
+            SwitchToScreen(ScreenArgs.Create<T, TArgs>(args), excludeFromHistory, cancellationToken);
 
         /// <summary>
         /// Shows the screen at the top of the history, with the arguments it was shown with.
@@ -91,8 +89,7 @@ namespace Rayleigh.Sklo.Async.Awaitables
             AsyncGroupOperations.Destroy(this, cancellationToken);
 
         private async Awaitable<T> SwitchToScreen<T>(T screen, bool excludeFromHistory,
-            CancellationToken cancellationToken)
-            where T : TScreen
+            CancellationToken cancellationToken) where T : TScreen
         {
             var operation = Core.BeginShow(screen, excludeFromHistory);
             if (operation is null)
@@ -101,9 +98,9 @@ namespace Rayleigh.Sklo.Async.Awaitables
             return screen;
         }
 
-        internal override void ShowQueued(TScreen screen, Action<TScreen, Exception> showFailed) => AsyncGroupOperations
-            .ShowQueued(SwitchToScreen(screen, false, CancellationToken.None), screen, showFailed)
-            .Forget();
+        internal override void ShowQueued(TScreen screen, Action<TScreen, Exception> showFailed) =>
+            AsyncGroupOperations.ShowQueued(SwitchToScreen(screen, false, CancellationToken.None), screen, showFailed)
+                .Forget();
 
         internal override void DestroyOnDispose()
         {
@@ -111,9 +108,11 @@ namespace Rayleigh.Sklo.Async.Awaitables
                 DestroyAsync(new CancellationToken(true)).Forget();
         }
 
-        Awaitable IAsyncScreenGroup.HideScreen(AsyncScreen screen, CancellationToken cancellationToken) =>
-            Core.Current != screen
-                ? throw new InvalidOperationException("The screen is not the current screen of the slot.")
-                : Hide(cancellationToken);
+        Awaitable IAsyncScreenGroup.HideScreen(AsyncScreen screen, CancellationToken cancellationToken)
+        {
+            if (Core.Current != screen)
+                throw new InvalidOperationException("The screen is not the current screen of the slot.");
+            return Hide(cancellationToken);
+        }
     }
 }

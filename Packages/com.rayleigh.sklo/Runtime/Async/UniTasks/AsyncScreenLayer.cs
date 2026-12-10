@@ -1,3 +1,6 @@
+// Generated from Runtime/Async/Tasks/AsyncScreenLayer.cs by Tools/sync-flavours.sh.
+// Edit that file and rerun the script instead of this one.
+
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using Rayleigh.Sklo.Layers;
@@ -27,9 +30,10 @@ namespace Rayleigh.Sklo.Async.UniTasks
         /// is allowed, but the screen group completes the operation anyway and rethrows the exception
         /// to its caller, so leave the layer in that state before throwing.
         /// </param>
-        protected virtual UniTask OnShow(CancellationToken cancellationToken) => UniTask.CompletedTask;
-
+        protected virtual UniTask OnShow(CancellationToken cancellationToken) => Flavour.Completed();
+        
         internal UniTask NotifyTransition(CancellationToken cancellationToken) => OnTransition(cancellationToken);
+
         UniTask IAsyncLayer<UniTask>.NotifyTransition(CancellationToken cancellationToken) =>
             NotifyTransition(cancellationToken);
 
@@ -48,11 +52,10 @@ namespace Rayleigh.Sklo.Async.UniTasks
         /// is allowed, but the screen group completes the operation anyway and rethrows the exception
         /// to its caller, so leave the layer in that state before throwing.
         /// </param>
-        protected virtual UniTask OnTransition(CancellationToken cancellationToken) => UniTask.CompletedTask;
+        protected virtual UniTask OnTransition(CancellationToken cancellationToken) => Flavour.Completed();
         
         internal UniTask NotifyHidden(CancellationToken cancellationToken) => OnHide(cancellationToken);
-        UniTask IAsyncLayer<UniTask>.NotifyHidden(CancellationToken cancellationToken) =>
-            NotifyHidden(cancellationToken);
+        UniTask IAsyncLayer<UniTask>.NotifyHidden(CancellationToken cancellationToken) => NotifyHidden(cancellationToken);
 
         /// <summary>
         /// Called when the layer is being hidden. Override it to play a disappearance animation
@@ -69,6 +72,6 @@ namespace Rayleigh.Sklo.Async.UniTasks
         /// is allowed, but the screen group completes the operation anyway and rethrows the exception
         /// to its caller, so leave the layer in that state before throwing.
         /// </param>
-        protected virtual UniTask OnHide(CancellationToken cancellationToken) => UniTask.CompletedTask;
+        protected virtual UniTask OnHide(CancellationToken cancellationToken) => Flavour.Completed();
     }
 }

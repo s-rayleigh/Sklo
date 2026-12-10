@@ -10,6 +10,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Awaitable flavour (`Rayleigh.Sklo.Async.Awaitables` assembly) built on Unity's `Awaitable`, with the same API as the Task and UniTask flavours. It compiles only in Unity 6 and newer; in older versions the assembly is skipped.
 
+### Changed
+
+- When every screen and layer callback of an operation is canceled, the Task flavour rethrows the `OperationCanceledException` of the first callback instead of a new `TaskCanceledException`. If a callback fails and another is canceled, the failure is rethrown in every flavour.
+
+### Fixed
+
+- UniTask flavour: an operation ended as soon as one callback threw, while the other callbacks were still running, so their layers could be released and their containers destroyed mid-animation. Operations now wait for every callback, as in the Task flavour.
+
 ## [0.5.0] - 2026-12-08
 
 ### Added

@@ -1,5 +1,5 @@
 // The only test source that differs between the async flavours, apart from UniTaskFlavourTests.cs. The other
-// sources of this assembly are generated from Tests/Runtime/Async/Tasks by Tools/sync-unitask-tests.sh: edit those
+// sources of this assembly are generated from Tests/Runtime/Async/Tasks by Tools/sync-flavours.sh: edit those
 // and rerun the script instead of editing them here.
 
 using System;

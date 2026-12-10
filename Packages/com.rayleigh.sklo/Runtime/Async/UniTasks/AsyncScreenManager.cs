@@ -1,3 +1,6 @@
+// Generated from Runtime/Async/Tasks/AsyncScreenManager.cs by Tools/sync-flavours.sh.
+// Edit that file and rerun the script instead of this one.
+
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using Rayleigh.Sklo.LayerViews.Providers;

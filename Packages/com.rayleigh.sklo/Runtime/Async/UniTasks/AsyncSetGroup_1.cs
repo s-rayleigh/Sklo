@@ -1,3 +1,6 @@
+// Generated from Runtime/Async/Tasks/AsyncSetGroup_1.cs by Tools/sync-flavours.sh.
+// Edit that file and rerun the script instead of this one.
+
 using System;
 using System.Collections.Generic;
 using System.Threading;
