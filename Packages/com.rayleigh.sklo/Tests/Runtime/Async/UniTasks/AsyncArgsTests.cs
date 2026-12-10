@@ -1,3 +1,6 @@
+// Generated from Tests/Runtime/Async/Tasks/AsyncArgsTests.cs by Tools/sync-flavours.sh.
+// Edit that file and rerun the script instead of this one.
+
 using System.Collections;
 using System.Linq;
 using NUnit.Framework;

@@ -1,3 +1,6 @@
+// Generated from Runtime/Async/Tasks/AsyncScreen.cs by Tools/sync-flavours.sh.
+// Edit that file and rerun the script instead of this one.
+
 using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
@@ -47,7 +50,7 @@ namespace Rayleigh.Sklo.Async.UniTasks
         /// is allowed, but the screen group completes the operation anyway and rethrows the exception
         /// to its caller, so leave the screen in that state before throwing.
         /// </param>
-        protected virtual UniTask OnShow(CancellationToken cancellationToken) => UniTask.CompletedTask;
+        protected virtual UniTask OnShow(CancellationToken cancellationToken) => Flavour.Completed();
 
         /// <summary>
         /// Called when the screen is being hidden. Override it to play a disappearance animation
@@ -64,7 +67,7 @@ namespace Rayleigh.Sklo.Async.UniTasks
         /// is allowed, but the screen group completes the operation anyway and rethrows the exception
         /// to its caller, so leave the screen in that state before throwing.
         /// </param>
-        protected virtual UniTask OnHide(CancellationToken cancellationToken) => UniTask.CompletedTask;
+        protected virtual UniTask OnHide(CancellationToken cancellationToken) => Flavour.Completed();
         
         UniTask IAsyncScreen<UniTask>.NotifyHidden(CancellationToken cancellationToken) => NotifyHidden(cancellationToken);
         UniTask IAsyncScreen<UniTask>.NotifyShown(CancellationToken cancellationToken) => NotifyShown(cancellationToken);

@@ -1,3 +1,6 @@
+// Generated from Tests/Runtime/Async/Tasks/AsyncSetGroupTests.cs by Tools/sync-flavours.sh.
+// Edit that file and rerun the script instead of this one.
+
 using System;
 using System.Collections;
 using System.Collections.Generic;

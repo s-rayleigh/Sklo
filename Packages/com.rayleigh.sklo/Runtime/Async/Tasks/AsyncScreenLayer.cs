@@ -27,7 +27,7 @@ namespace Rayleigh.Sklo.Async.Tasks
         /// is allowed, but the screen group completes the operation anyway and rethrows the exception
         /// to its caller, so leave the layer in that state before throwing.
         /// </param>
-        protected virtual Task OnShow(CancellationToken cancellationToken) => Task.CompletedTask;
+        protected virtual Task OnShow(CancellationToken cancellationToken) => Flavour.Completed();
         
         internal Task NotifyTransition(CancellationToken cancellationToken) => OnTransition(cancellationToken);
 
@@ -49,7 +49,7 @@ namespace Rayleigh.Sklo.Async.Tasks
         /// is allowed, but the screen group completes the operation anyway and rethrows the exception
         /// to its caller, so leave the layer in that state before throwing.
         /// </param>
-        protected virtual Task OnTransition(CancellationToken cancellationToken) => Task.CompletedTask;
+        protected virtual Task OnTransition(CancellationToken cancellationToken) => Flavour.Completed();
         
         internal Task NotifyHidden(CancellationToken cancellationToken) => OnHide(cancellationToken);
         Task IAsyncLayer<Task>.NotifyHidden(CancellationToken cancellationToken) => NotifyHidden(cancellationToken);
@@ -69,6 +69,6 @@ namespace Rayleigh.Sklo.Async.Tasks
         /// is allowed, but the screen group completes the operation anyway and rethrows the exception
         /// to its caller, so leave the layer in that state before throwing.
         /// </param>
-        protected virtual Task OnHide(CancellationToken cancellationToken) => Task.CompletedTask;
+        protected virtual Task OnHide(CancellationToken cancellationToken) => Flavour.Completed();
     }
 }

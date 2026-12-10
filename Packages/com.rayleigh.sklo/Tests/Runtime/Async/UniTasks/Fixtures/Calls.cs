@@ -1,3 +1,6 @@
+// Generated from Tests/Runtime/Async/Tasks/Fixtures/Calls.cs by Tools/sync-flavours.sh.
+// Edit that file and rerun the script instead of this one.
+
 using System;
 using System.Collections.Generic;
 using System.Linq;

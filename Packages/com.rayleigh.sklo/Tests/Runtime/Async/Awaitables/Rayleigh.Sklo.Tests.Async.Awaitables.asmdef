@@ -1,0 +1,20 @@
+{
+    "name": "Rayleigh.Sklo.Tests.Async.Awaitables",
+    "rootNamespace": "Rayleigh.Sklo.Tests.Async.Awaitables",
+    "references": [
+        "Rayleigh.Sklo",
+        "Rayleigh.Sklo.Async.Awaitables",
+        "Rayleigh.Sklo.Tests",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "UNITY_6000_0_OR_NEWER"
+    ],
+    "autoReferenced": false
+}

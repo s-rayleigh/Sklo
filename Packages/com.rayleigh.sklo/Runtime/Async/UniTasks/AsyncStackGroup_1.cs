@@ -1,3 +1,6 @@
+// Generated from Runtime/Async/Tasks/AsyncStackGroup_1.cs by Tools/sync-flavours.sh.
+// Edit that file and rerun the script instead of this one.
+
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading;

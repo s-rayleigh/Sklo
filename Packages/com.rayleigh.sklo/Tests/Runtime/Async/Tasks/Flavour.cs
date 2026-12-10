@@ -1,5 +1,5 @@
 // The only test source that differs between the async flavours. The other sources of this assembly are copied to
-// Tests/Runtime/Async/UniTasks with Task renamed to UniTask: run Tools/sync-unitask-tests.sh after changing them.
+// the other flavours with Task renamed: run Tools/sync-flavours.sh after changing them.
 
 using System;
 using System.Collections.Generic;
@@ -24,7 +24,8 @@ namespace Rayleigh.Sklo.Tests.Async.Tasks
         public static bool ThrowOnCancel;
 
         /// <summary>
-        /// Holds the callbacks with these names, such as "LayerA.Show", until <see cref="Release"/>.
+        /// Holds the callbacks with these names, such as "LayerA.Show", until <see cref="Release"/>,
+        /// <see cref="Cancel"/> or <see cref="Fail"/>.
         /// </summary>
         public static void Arm(params string[] names)
         {
@@ -37,11 +38,25 @@ namespace Rayleigh.Sklo.Tests.Async.Tasks
         /// </summary>
         public static void ArmAll() => _all = new List<TaskCompletionSource<bool>>();
 
-        public static void Release(string name)
+        public static void Release(string name) => Complete(Disarm(name));
+
+        /// <summary>
+        /// Makes the held callbacks with this name throw <see cref="OperationCanceledException"/>.
+        /// </summary>
+        public static void Cancel(string name)
         {
-            if (!Armed.Remove(name, out var waiting))
-                throw new ArgumentException($"Gate '{name}' is not armed.", nameof(name));
-            Complete(waiting);
+            foreach (var source in Disarm(name))
+                source.TrySetCanceled();
+        }
+
+        /// <summary>
+        /// Makes the held callbacks with this name throw <see cref="InvalidOperationException"/> with the message
+        /// "{name} failed.", such as "LayerA.Show failed.".
+        /// </summary>
+        public static void Fail(string name)
+        {
+            foreach (var source in Disarm(name))
+                source.TrySetException(new InvalidOperationException($"{name} failed."));
         }
 
         public static void ReleaseAll()
@@ -82,6 +97,11 @@ namespace Rayleigh.Sklo.Tests.Async.Tasks
             if (ThrowOnCancel)
                 cancellationToken.ThrowIfCancellationRequested();
         }
+
+        private static List<TaskCompletionSource<bool>> Disarm(string name) =>
+            Armed.Remove(name, out var waiting)
+                ? waiting
+                : throw new ArgumentException($"Gate '{name}' is not armed.", nameof(name));
 
         private static void Complete(List<TaskCompletionSource<bool>> waiting)
         {

@@ -1,3 +1,6 @@
+// Generated from Runtime/Async/Tasks/AsyncDefaultScreenGroups.cs by Tools/sync-flavours.sh.
+// Edit that file and rerun the script instead of this one.
+
 namespace Rayleigh.Sklo.Async.UniTasks
 {
     /// <summary>

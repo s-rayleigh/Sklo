@@ -1,0 +1,7 @@
+{
+    "name": "Rayleigh.Sklo.Async.Awaitables",
+    "rootNamespace": "Rayleigh.Sklo.Async.Awaitables",
+    "references": ["Rayleigh.Sklo"],
+    "defineConstraints": ["UNITY_6000_0_OR_NEWER"],
+    "autoReferenced": true
+}

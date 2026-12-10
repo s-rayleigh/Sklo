@@ -14,6 +14,10 @@ Requires Unity 2022.3 or newer.
 | `Rayleigh.Sklo` | Core: screens, layers, layer views, the synchronous screen manager. |
 | `Rayleigh.Sklo.Async.Tasks` | Async variants based on `Task`. |
 | `Rayleigh.Sklo.Async.UniTasks` | Async variants based on [UniTask](https://github.com/Cysharp/UniTask). Compiled only when the `com.cysharp.unitask` package is installed. |
+| `Rayleigh.Sklo.Async.Awaitables` | Async variants based on Unity's `Awaitable`. Compiled only in Unity 6 and newer. |
+
+The async assemblies have the same API, differing only in the task type.
+A `UniTask` or an `Awaitable` can be awaited only once, so await a task returned by Sklo only once too.
 
 ## Links
 

@@ -1,3 +1,6 @@
+// Generated from Tests/Runtime/Async/Tasks/AsyncCancellationTests.cs by Tools/sync-flavours.sh.
+// Edit that file and rerun the script instead of this one.
+
 using System;
 using System.Collections;
 using System.Linq;
@@ -189,6 +192,41 @@ namespace Rayleigh.Sklo.Tests.Async.UniTasks
             yield return WaitFor(next);
             AssertSucceeded(next);
             Assert.IsTrue(main.CanGoBack);
+        }
+
+        [UnityTest]
+        public IEnumerator CanceledFailingAndRunningCallbacks_OperationWaitsForAllAndRethrowsTheFailure()
+        {
+            var modals = Manager.AddStack();
+            var events = RecordEvents(modals);
+            Gates.Arm("ScreenA.Show", "LayerA.Show", "LayerN.Show");
+
+            var push = modals.Push<ScreenA>().Track();
+            yield return Frames();
+            // The canceled callback comes before the failing one.
+            CollectionAssert.AreEqual(new[] { "ScreenA.Show", "LayerA.Show", "LayerN.Show" }, Calls.Names);
+            Gates.Cancel("ScreenA.Show");
+            Gates.Fail("LayerA.Show");
+            yield return Frames();
+            Assert.IsFalse(push.IsCompleted);
+            Assert.IsTrue(modals.IsBusy);
+            CollectionAssert.IsEmpty(events);
+
+            Gates.Release("LayerN.Show");
+            yield return WaitFor(push);
+            // The failure is rethrown, not the cancellation.
+            AssertFailed<InvalidOperationException>(push);
+            Assert.AreEqual("LayerA.Show failed.", push.Exception.Message);
+            Assert.IsTrue(Calls.All.Single(call => call.Name == "LayerN.Show").Finished);
+            Assert.IsInstanceOf<ScreenA>(modals.Top);
+            Assert.IsFalse(modals.IsBusy);
+            CollectionAssert.AreEqual(new[] { "ScreenA.AfterShow" }, events);
+
+            var pop = modals.Pop().Track();
+            yield return WaitFor(pop);
+            AssertSucceeded(pop);
+            Assert.IsTrue(modals.IsIdle);
+            Assert.AreEqual(Provider.Created, Provider.Released);
         }
 
         [UnityTest]
