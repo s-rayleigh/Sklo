@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using System.Threading;
+using Rayleigh.Sklo.Callbacks;
 using Rayleigh.Sklo.Layers;
 using Rayleigh.Sklo.Screens;
 using UnityEngine;
@@ -51,6 +54,17 @@ namespace Rayleigh.Sklo
 
         public BaseScreen ShownScreen;
 
+        /// <summary>
+        /// Exceptions of the callbacks that failed, in the order they were added. Allocated on the first failure.
+        /// </summary>
+        private List<(OperationCallback Callback, Exception Exception)> _failures;
+
+        /// <summary>
+        /// The first <see cref="OperationCanceledException"/> of a callback whose token was canceled. It is not a
+        /// failure: it is only rethrown to the caller when no callback failed.
+        /// </summary>
+        private OperationCanceledException _cancellation;
+
         private ScreenOperation()
         {
         }
@@ -59,8 +73,84 @@ namespace Rayleigh.Sklo
 
         public static void Release(ScreenOperation operation) => Pool.Release(operation);
 
+        /// <summary>
+        /// Adds the callbacks of the operation to the provided list in the order they are called:
+        /// hidden screens, the shown screen, hidden layers, transitional layers,
+        /// and then the other layers of the shown screen.
+        /// </summary>
+        /// <remarks>
+        /// Call it once the operation has begun. Returned layers that were not reused are the ones being hidden.
+        /// </remarks>
+        public void GetCallbacks(List<OperationCallback> callbacks)
+        {
+            for (var i = 0; i < HiddenScreens.Count; i++)
+                callbacks.Add(OperationCallback.ForScreen(CallbackKind.Hide, HiddenScreens[i]));
+            if (ShownScreen is not null)
+                callbacks.Add(OperationCallback.ForScreen(CallbackKind.Show, ShownScreen));
+
+            for (var i = 0; i < ReturnedLayers.Count; i++)
+                callbacks.Add(OperationCallback.ForLayer(CallbackKind.Hide, ReturnedLayers[i]));
+
+            for (var i = 0; i < ShownLayers.Count; i++)
+            {
+                if (TransitionalLayers.Contains(ShownLayers[i]))
+                    callbacks.Add(OperationCallback.ForLayer(CallbackKind.Transition, ShownLayers[i]));
+            }
+
+            for (var i = 0; i < ShownLayers.Count; i++)
+            {
+                if (!TransitionalLayers.Contains(ShownLayers[i]))
+                    callbacks.Add(OperationCallback.ForLayer(CallbackKind.Show, ShownLayers[i]));
+            }
+        }
+
+        /// <summary>
+        /// Stores the exception of a callback. An <see cref="OperationCanceledException"/> thrown while the token
+        /// of the callback is canceled is kept for the caller only; any other exception is a failure.
+        /// </summary>
+        /// <param name="callback">The callback that threw.</param>
+        /// <param name="exception">The exception thrown by the callback, or by awaiting its task.</param>
+        /// <param name="cancellationToken">The token passed to the callback, or none for a sync callback.</param>
+        public void AddCallbackException(in OperationCallback callback, Exception exception,
+            CancellationToken cancellationToken)
+        {
+            if (exception is OperationCanceledException canceled && cancellationToken.IsCancellationRequested)
+            {
+                _cancellation ??= canceled;
+                return;
+            }
+
+            (_failures ??= ListPool<(OperationCallback, Exception)>.Get()).Add((callback, exception));
+        }
+
+        /// <summary>
+        /// Takes the stored callback exceptions out of the operation.
+        /// </summary>
+        /// <param name="failures">
+        /// The failed callbacks with their exceptions, in the order they were added, or null if no callback failed.
+        /// Release the list to <see cref="ListPool{T}"/> once used.
+        /// </param>
+        /// <param name="cancellation">
+        /// The first <see cref="OperationCanceledException"/> of a callback whose token was canceled, or null.
+        /// </param>
+        public void TakeCallbackExceptions(out List<(OperationCallback Callback, Exception Exception)> failures,
+            out OperationCanceledException cancellation)
+        {
+            failures = _failures;
+            cancellation = _cancellation;
+            _failures = null;
+            _cancellation = null;
+        }
+
         private void Clear()
         {
+            if (_failures is not null)
+            {
+                ListPool<(OperationCallback, Exception)>.Release(_failures);
+                _failures = null;
+            }
+
+            _cancellation = null;
             HiddenScreens.Clear();
             HiddenLayers.Clear();
             ReturnedLayers.Clear();

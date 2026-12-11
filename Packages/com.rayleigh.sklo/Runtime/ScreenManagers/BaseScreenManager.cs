@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
+using Rayleigh.Sklo.Callbacks;
 using Rayleigh.Sklo.Layers;
 using Rayleigh.Sklo.LayerViews.Providers;
 using Rayleigh.Sklo.ScreenGroups;
@@ -65,6 +66,23 @@ namespace Rayleigh.Sklo.ScreenManagers
         public event Action<BaseScreen, IScreenGroup> BeforeScreenHide;
         public event Action<BaseScreen, IScreenGroup> AfterScreenHide;
 
+        /// <summary>
+        /// Raised for each screen callback that threw in any group of the manager, right after the group's own
+        /// <see cref="IScreenGroup.ScreenCallbackFailed"/>.
+        /// </summary>
+        /// <remarks>
+        /// The caller of the operation still gets an exception. An exception thrown by a handler is rethrown to
+        /// that caller as well.
+        /// </remarks>
+        public event Action<ScreenCallbackFailure> ScreenCallbackFailed;
+
+        /// <summary>
+        /// Raised for each layer callback that threw in any group of the manager, right after the group's own
+        /// <see cref="IScreenGroup.LayerCallbackFailed"/>.
+        /// </summary>
+        /// <remarks><inheritdoc cref="ScreenCallbackFailed" path="/remarks"/></remarks>
+        public event Action<LayerCallbackFailure> LayerCallbackFailed;
+
         internal void RaiseBeforeLayerShow(BaseScreenLayer layer, IScreenGroup group) =>
             BeforeLayerShow?.Invoke(layer, group);
 
@@ -88,6 +106,12 @@ namespace Rayleigh.Sklo.ScreenManagers
 
         internal void RaiseAfterScreenHide(BaseScreen screen, IScreenGroup group) =>
             AfterScreenHide?.Invoke(screen, group);
+
+        internal void RaiseScreenCallbackFailed(ScreenCallbackFailure failure) =>
+            ScreenCallbackFailed?.Invoke(failure);
+
+        internal void RaiseLayerCallbackFailed(LayerCallbackFailure failure) =>
+            LayerCallbackFailed?.Invoke(failure);
 
         #endregion Events
 

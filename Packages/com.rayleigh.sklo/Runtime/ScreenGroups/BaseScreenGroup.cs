@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
+using Rayleigh.Sklo.Callbacks;
 using Rayleigh.Sklo.Layers;
 using Rayleigh.Sklo.LayerViews.Providers;
 using Rayleigh.Sklo.ScreenGroups.Cores;
@@ -106,6 +108,23 @@ namespace Rayleigh.Sklo.ScreenGroups
         public event Action<BaseScreen> AfterScreenShow;
         public event Action<BaseScreen> BeforeScreenHide;
         public event Action<BaseScreen> AfterScreenHide;
+
+        /// <summary>
+        /// Raised for each screen callback of an operation that threw, once the operation has ended and before
+        /// the group's queues and the groups it blocks are notified. The caller of the operation still gets
+        /// an exception.
+        /// </summary>
+        /// <remarks>
+        /// An <see cref="OperationCanceledException"/> thrown after the callback's token was canceled is not
+        /// reported. An exception thrown by a handler is rethrown to the caller of the operation.
+        /// </remarks>
+        public event Action<ScreenCallbackFailure> ScreenCallbackFailed;
+
+        /// <summary>
+        /// Raised for each layer callback of an operation that threw, the same way as
+        /// <see cref="ScreenCallbackFailed"/>.
+        /// </summary>
+        public event Action<LayerCallbackFailure> LayerCallbackFailed;
 
         #endregion Events
 
@@ -301,29 +320,77 @@ namespace Rayleigh.Sklo.ScreenGroups
         }
 
         /// <summary>
-        /// Raises the "after" events, releases layers that were not reused and ends the operation.
+        /// Raises the "after" events, releases layers that were not reused, ends the operation and reports the
+        /// failed callbacks. Then throws the first exception of a failed callback or a handler, or, if there is
+        /// none, the first <see cref="OperationCanceledException"/>.
         /// </summary>
+        /// <remarks>
+        /// The callbacks must have finished and stored their exceptions in the operation.
+        /// </remarks>
         internal void EndOperation(ScreenOperation operation)
         {
+            Exception afterEventError = null;
             try
             {
-                var shownScreen = operation.ShownScreen;
-                if (shownScreen is not null)
+                RaiseAfterEvents(operation);
+            }
+            catch (Exception exception)
+            {
+                afterEventError = exception;
+            }
+
+            operation.TakeCallbackExceptions(out var failures, out var cancellation);
+            try
+            {
+                var handlerError = CompleteOperation(operation, failures);
+
+                Exception error = null;
+                if (failures is not null)
                 {
-                    for (var i = 0; i < operation.ShownLayers.Count; i++)
-                        RaiseAfterLayerShow(operation.ShownLayers[i]);
-                    RaiseAfterScreenShow(shownScreen);
+                    for (var i = 0; i < failures.Count; i++)
+                        PreferFailure(ref error, failures[i].Exception);
                 }
 
-                for (var i = 0; i < operation.HiddenLayers.Count; i++)
-                    RaiseAfterLayerHide(operation.HiddenLayers[i]);
-                for (var i = 0; i < operation.HiddenScreens.Count; i++)
-                    RaiseAfterScreenHide(operation.HiddenScreens[i]);
+                PreferFailure(ref error, cancellation);
+                PreferFailure(ref error, afterEventError);
+                PreferFailure(ref error, handlerError);
+
+                if (error is not null)
+                    ExceptionDispatchInfo.Capture(error).Throw();
             }
             finally
             {
-                CompleteOperation(operation);
+                if (failures is not null)
+                    ListPool<(OperationCallback, Exception)>.Release(failures);
             }
+        }
+
+        /// <summary>
+        /// Keeps the first exception, unless it is an <see cref="OperationCanceledException"/> and the candidate
+        /// is not: any other exception takes priority over a cancellation.
+        /// </summary>
+        private static void PreferFailure(ref Exception error, Exception candidate)
+        {
+            if (candidate is null)
+                return;
+            if (error is null || (error is OperationCanceledException && candidate is not OperationCanceledException))
+                error = candidate;
+        }
+
+        private void RaiseAfterEvents(ScreenOperation operation)
+        {
+            var shownScreen = operation.ShownScreen;
+            if (shownScreen is not null)
+            {
+                for (var i = 0; i < operation.ShownLayers.Count; i++)
+                    RaiseAfterLayerShow(operation.ShownLayers[i]);
+                RaiseAfterScreenShow(shownScreen);
+            }
+
+            for (var i = 0; i < operation.HiddenLayers.Count; i++)
+                RaiseAfterLayerHide(operation.HiddenLayers[i]);
+            for (var i = 0; i < operation.HiddenScreens.Count; i++)
+                RaiseAfterScreenHide(operation.HiddenScreens[i]);
         }
 
         /// <summary>
@@ -342,11 +409,19 @@ namespace Rayleigh.Sklo.ScreenGroups
                 shownScreen.ParentContainer = null;
             }
 
-            CompleteOperation(operation);
+            CompleteOperation(operation, null);
         }
 
-        private void CompleteOperation(ScreenOperation operation)
+        /// <summary>
+        /// Releases the operation's layers and containers, ends it and reports the failed callbacks before
+        /// notifying that the operation has ended.
+        /// </summary>
+        /// <param name="failures">Failed callbacks taken from the operation, or null.</param>
+        /// <returns>The first exception thrown by a handler of the failure events, or null.</returns>
+        private Exception CompleteOperation(ScreenOperation operation,
+            List<(OperationCallback Callback, Exception Exception)> failures)
         {
+            Exception handlerError = null;
             try
             {
                 LayerManager.ReleaseAll(operation.ReturnedLayers);
@@ -371,8 +446,14 @@ namespace Rayleigh.Sklo.ScreenGroups
             {
                 ScreenOperation.Release(operation);
                 _operationCount--;
+                // The operation has ended, so handlers can start the next one. For example, to hide a broke screen.
+                // Queues and blocked groups are notified after them.
+                if (failures is not null)
+                    handlerError = RaiseCallbackFailed(failures);
                 OnOperationEnded();
             }
+
+            return handlerError;
         }
 
         private void OnOperationEnded()
@@ -538,6 +619,65 @@ namespace Rayleigh.Sklo.ScreenGroups
         {
             AfterScreenHide?.Invoke(screen);
             _manager.RaiseAfterScreenHide(screen, this);
+        }
+
+        /// <summary>
+        /// Raises the failure events of the group and then of the manager for each failure. A handler that
+        /// throws skips the remaining handlers of the same event, as with any multicast delegate, but not the
+        /// other events: each event is raised in its own <c>try</c> block.
+        /// </summary>
+        /// <returns>The first exception thrown by a handler, or null.</returns>
+        private Exception RaiseCallbackFailed(List<(OperationCallback Callback, Exception Exception)> failures)
+        {
+            Exception handlerError = null;
+            for (var i = 0; i < failures.Count; i++)
+            {
+                var (callback, exception) = failures[i];
+                if (callback.Layer is not null)
+                {
+                    var failure = new LayerCallbackFailure(callback.Kind, this, callback.Layer, exception);
+                    try
+                    {
+                        LayerCallbackFailed?.Invoke(failure);
+                    }
+                    catch (Exception handlerException)
+                    {
+                        handlerError ??= handlerException;
+                    }
+
+                    try
+                    {
+                        _manager.RaiseLayerCallbackFailed(failure);
+                    }
+                    catch (Exception handlerException)
+                    {
+                        handlerError ??= handlerException;
+                    }
+                }
+                else
+                {
+                    var failure = new ScreenCallbackFailure(callback.Kind, this, callback.Screen, exception);
+                    try
+                    {
+                        ScreenCallbackFailed?.Invoke(failure);
+                    }
+                    catch (Exception handlerException)
+                    {
+                        handlerError ??= handlerException;
+                    }
+
+                    try
+                    {
+                        _manager.RaiseScreenCallbackFailed(failure);
+                    }
+                    catch (Exception handlerException)
+                    {
+                        handlerError ??= handlerException;
+                    }
+                }
+            }
+
+            return handlerError;
         }
 
         #endregion Event raising

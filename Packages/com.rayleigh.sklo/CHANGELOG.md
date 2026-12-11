@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Awaitable flavour (`Rayleigh.Sklo.Async.Awaitables` assembly) built on Unity's `Awaitable`, with the same API as the Task and UniTask flavours. It compiles only in Unity 6 and newer; in older versions the assembly is skipped.
+- `ScreenCallbackFailed` and `LayerCallbackFailed` events on groups (`IScreenGroup`) and managers, raised for each `OnShow`, `OnHide` or `OnTransition` that threw, with a `ScreenCallbackFailure` or `LayerCallbackFailure` (in the new `Rayleigh.Sklo.Callbacks` namespace) describing it (`CallbackKind`, group, screen or layer, exception). They are raised once the operation has ended, before queues and blocked groups are notified. Cancellations requested through the callback's token are not reported. The caller of the operation still gets the first exception.
 
 ### Changed
 
@@ -16,6 +17,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Sync groups: a callback that threw skipped the remaining callbacks of the operation, so the shown screen or its layers could miss `OnShow` or `OnTransition`. Every callback is now called.
+- Async groups: a callback that threw before returning its task stopped the remaining callbacks from starting, and the operation ended without awaiting the ones already running. Such an exception is now treated like any other callback failure.
+- Exceptions of "after" event subscribers no longer replace the exception of a failed callback. The caller gets the callback's exception, and a subscriber's exception only if no callback failed (or only cancellations).
 - UniTask flavour: an operation ended as soon as one callback threw, while the other callbacks were still running, so their layers could be released and their containers destroyed mid-animation. Operations now wait for every callback, as in the Task flavour.
 
 ## [0.5.0] - 2026-12-08

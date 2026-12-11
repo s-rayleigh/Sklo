@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Rayleigh.Sklo.Callbacks;
 using Rayleigh.Sklo.Layers;
 using Rayleigh.Sklo.ScreenManagers;
 using Rayleigh.Sklo.Screens;
@@ -49,5 +50,15 @@ namespace Rayleigh.Sklo.ScreenGroups
         event Action<BaseScreen> AfterScreenShow;
         event Action<BaseScreen> BeforeScreenHide;
         event Action<BaseScreen> AfterScreenHide;
+
+        /// <summary>
+        /// Raised for each screen callback of an operation that threw, once the operation has ended.
+        /// </summary>
+        event Action<ScreenCallbackFailure> ScreenCallbackFailed;
+
+        /// <summary>
+        /// Raised for each layer callback of an operation that threw, once the operation has ended.
+        /// </summary>
+        event Action<LayerCallbackFailure> LayerCallbackFailed;
     }
 }

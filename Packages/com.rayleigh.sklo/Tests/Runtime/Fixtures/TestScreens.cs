@@ -66,6 +66,23 @@ namespace Rayleigh.Sklo.Tests
         protected override void OnCompose(ScreenCompositor<ScreenLayer> compositor) => compositor.AddLayer<LayerA>();
     }
 
+    /// <summary>
+    /// Logs its callbacks like the test layers, so they can fail through <see cref="Log.Faults"/>.
+    /// </summary>
+    public sealed class LoggingScreen : Screen
+    {
+        public LayerN N => GetLayer<LayerN>();
+
+        protected override void OnCompose(ScreenCompositor<ScreenLayer> compositor)
+        {
+            compositor.AddLayer<LayerA>();
+            compositor.AddLayer<LayerN>();
+        }
+
+        protected override void OnShow() => Log.Add("LoggingScreen.Show");
+        protected override void OnHide() => Log.Add("LoggingScreen.Hide");
+    }
+
     public sealed class FailingScreen : Screen
     {
         protected override void OnCompose(ScreenCompositor<ScreenLayer> compositor)

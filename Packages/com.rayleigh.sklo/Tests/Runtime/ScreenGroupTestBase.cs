@@ -20,6 +20,7 @@ namespace Rayleigh.Sklo.Tests
         public void SetUp()
         {
             Log.Entries.Clear();
+            Log.Faults.Clear();
             Root = new GameObject("Root", typeof(RectTransform));
             Provider = new TestProvider();
             Manager = new ScreenManager(Provider, (RectTransform)Root.transform);

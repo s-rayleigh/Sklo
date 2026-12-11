@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using Rayleigh.Sklo.Callbacks;
 using Rayleigh.Sklo.Layers;
 using Rayleigh.Sklo.LayerViews.Providers;
 using Rayleigh.Sklo.ScreenGroups.Cores;
 using Rayleigh.Sklo.ScreenGroups.Queues;
 using Rayleigh.Sklo.ScreenManagers;
 using Rayleigh.Sklo.Screens;
+using UnityEngine.Pool;
 
 namespace Rayleigh.Sklo.ScreenGroups
 {
@@ -60,7 +63,8 @@ namespace Rayleigh.Sklo.ScreenGroups
         }
 
         /// <summary>
-        /// Notifies screens and layers of the operation and ends it.
+        /// Notifies screens and layers of the operation and ends it. Throws the exception of the first failed
+        /// callback once the operation has ended.
         /// </summary>
         internal void Run(ScreenOperation operation)
         {
@@ -74,27 +78,62 @@ namespace Rayleigh.Sklo.ScreenGroups
             }
         }
 
+        /// <summary>
+        /// Calls every callback of the operation, even after one of them fails, and stores the exceptions in the
+        /// operation.
+        /// </summary>
         private static void Notify(ScreenOperation operation)
         {
-            for (var i = 0; i < operation.HiddenScreens.Count; i++)
-                ((Screen)operation.HiddenScreens[i]).NotifyHidden();
-            ((Screen)operation.ShownScreen)?.NotifyShown();
+            using var _ = ListPool<OperationCallback>.Get(out var callbacks);
+            operation.GetCallbacks(callbacks);
 
-            // Returned layers that were not reused are the ones being hidden.
-            for (var i = 0; i < operation.ReturnedLayers.Count; i++)
-                ((ScreenLayer)operation.ReturnedLayers[i]).NotifyHidden();
-
-            var shownLayers = operation.ShownLayers;
-            for (var i = 0; i < shownLayers.Count; i++)
+            for (var i = 0; i < callbacks.Count; i++)
             {
-                if (operation.TransitionalLayers.Contains(shownLayers[i]))
-                    ((ScreenLayer)shownLayers[i]).NotifyTransition();
+                try
+                {
+                    Call(callbacks[i]);
+                }
+                catch (Exception exception)
+                {
+                    operation.AddCallbackException(callbacks[i], exception, CancellationToken.None);
+                }
+            }
+        }
+
+        private static void Call(in OperationCallback callback)
+        {
+            if (callback.Layer is null)
+            {
+                var screen = (Screen)callback.Screen;
+                switch (callback.Kind)
+                {
+                    case CallbackKind.Show:
+                        screen.NotifyShown();
+                        break;
+                    case CallbackKind.Hide:
+                        screen.NotifyHidden();
+                        break;
+                    default:
+                        throw new ArgumentOutOfRangeException(nameof(callback.Kind));
+                }
+
+                return;
             }
 
-            for (var i = 0; i < shownLayers.Count; i++)
+            var layer = (ScreenLayer)callback.Layer;
+            switch (callback.Kind)
             {
-                if (!operation.TransitionalLayers.Contains(shownLayers[i]))
-                    ((ScreenLayer)shownLayers[i]).NotifyShown();
+                case CallbackKind.Show:
+                    layer.NotifyShown();
+                    break;
+                case CallbackKind.Transition:
+                    layer.NotifyTransition();
+                    break;
+                case CallbackKind.Hide:
+                    layer.NotifyHidden();
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(callback.Kind));
             }
         }
 

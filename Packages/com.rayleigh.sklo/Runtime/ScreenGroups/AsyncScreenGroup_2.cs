@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using Rayleigh.Sklo.Async;
+using Rayleigh.Sklo.Callbacks;
 using Rayleigh.Sklo.LayerViews.Providers;
 using Rayleigh.Sklo.ScreenGroups.Cores;
 using Rayleigh.Sklo.ScreenGroups.Queues;
 using Rayleigh.Sklo.ScreenManagers;
 using Rayleigh.Sklo.Screens;
+using UnityEngine.Pool;
 
 namespace Rayleigh.Sklo.ScreenGroups
 {
@@ -70,32 +72,54 @@ namespace Rayleigh.Sklo.ScreenGroups
         internal void CancelOperations() => _destroyCancellation.Cancel();
 
         /// <summary>
-        /// Starts the callbacks of the operation's screens and layers.
+        /// Starts the callbacks of the operation's screens and layers. A callback that throws before returning
+        /// its task has its exception stored in the operation and is not added to the lists.
         /// </summary>
-        internal static void StartCallbacks(ScreenOperation operation, List<TTask> tasks,
-            CancellationToken cancellationToken)
+        /// <param name="operation">The operation whose callbacks are started. It must have begun.</param>
+        /// <param name="started">Receives the started callbacks, in the order of their tasks.</param>
+        /// <param name="tasks">Receives the tasks of the started callbacks.</param>
+        /// <param name="cancellationToken">The operation token, passed to each callback.</param>
+        internal static void StartOperationCallbacks(ScreenOperation operation, List<OperationCallback> started,
+            List<TTask> tasks, CancellationToken cancellationToken)
         {
-            for (var i = 0; i < operation.HiddenScreens.Count; i++)
-                tasks.Add(((IAsyncScreen<TTask>)operation.HiddenScreens[i]).NotifyHidden(cancellationToken));
-            if (operation.ShownScreen is not null)
-                tasks.Add(((IAsyncScreen<TTask>)operation.ShownScreen).NotifyShown(cancellationToken));
+            using var _ = ListPool<OperationCallback>.Get(out var callbacks);
+            operation.GetCallbacks(callbacks);
 
-            // Returned layers that were not reused are the ones being hidden.
-            for (var i = 0; i < operation.ReturnedLayers.Count; i++)
-                tasks.Add(((IAsyncLayer<TTask>)operation.ReturnedLayers[i]).NotifyHidden(cancellationToken));
-
-            var shownLayers = operation.ShownLayers;
-            for (var i = 0; i < shownLayers.Count; i++)
+            for (var i = 0; i < callbacks.Count; i++)
             {
-                if (operation.TransitionalLayers.Contains(shownLayers[i]))
-                    tasks.Add(((IAsyncLayer<TTask>)shownLayers[i]).NotifyTransition(cancellationToken));
+                try
+                {
+                    tasks.Add(StartCallback(callbacks[i], cancellationToken));
+                    started.Add(callbacks[i]);
+                }
+                catch (Exception exception)
+                {
+                    operation.AddCallbackException(callbacks[i], exception, cancellationToken);
+                }
+            }
+        }
+
+        private static TTask StartCallback(in OperationCallback callback, CancellationToken cancellationToken)
+        {
+            if (callback.Layer is null)
+            {
+                var screen = (IAsyncScreen<TTask>)callback.Screen;
+                return callback.Kind switch
+                {
+                    CallbackKind.Show => screen.NotifyShown(cancellationToken),
+                    CallbackKind.Hide => screen.NotifyHidden(cancellationToken),
+                    _ => throw new ArgumentOutOfRangeException(nameof(callback.Kind))
+                };
             }
 
-            for (var i = 0; i < shownLayers.Count; i++)
+            var layer = (IAsyncLayer<TTask>)callback.Layer;
+            return callback.Kind switch
             {
-                if (!operation.TransitionalLayers.Contains(shownLayers[i]))
-                    tasks.Add(((IAsyncLayer<TTask>)shownLayers[i]).NotifyShown(cancellationToken));
-            }
+                CallbackKind.Show => layer.NotifyShown(cancellationToken),
+                CallbackKind.Transition => layer.NotifyTransition(cancellationToken),
+                CallbackKind.Hide => layer.NotifyHidden(cancellationToken),
+                _ => throw new ArgumentOutOfRangeException(nameof(callback.Kind))
+            };
         }
 
         /// <summary>

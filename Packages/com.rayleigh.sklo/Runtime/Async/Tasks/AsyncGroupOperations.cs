@@ -1,8 +1,7 @@
 using System;
-using System.Collections.Generic;
-using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Rayleigh.Sklo.Callbacks;
 using Rayleigh.Sklo.ScreenGroups;
 using Rayleigh.Sklo.Screens;
 using UnityEngine.Pool;
@@ -15,8 +14,15 @@ namespace Rayleigh.Sklo.Async.Tasks
     internal static class AsyncGroupOperations
     {
         /// <summary>
-        /// Notifies screens and layers of the operation, awaits them and ends the operation.
+        /// Notifies screens and layers of the operation, awaits them and ends the operation. Throws the exception
+        /// of the first failed callback, or the first <see cref="OperationCanceledException"/> if none failed,
+        /// once the operation has ended.
         /// </summary>
+        /// <remarks>
+        /// Every callback is awaited, even after one of them fails, so the operation never ends while a callback
+        /// is still running. The callbacks are already running, so awaiting them one by one takes as long as
+        /// awaiting them together. Each task is awaited exactly once, which pooled task types require.
+        /// </remarks>
         public static async Task Run<TScreen>(AsyncScreenGroup<TScreen, Task> group, ScreenOperation operation,
             CancellationToken cancellationToken) where TScreen : BaseScreen
         {
@@ -24,9 +30,21 @@ namespace Rayleigh.Sklo.Async.Tasks
             try
             {
                 var token = group.GetOperationToken(cancellationToken, out linkedSource);
-                using var _ = ListPool<Task>.Get(out var tasks);
-                AsyncScreenGroup<TScreen, Task>.StartCallbacks(operation, tasks, token);
-                await WhenAll(tasks);
+                using var _1 = ListPool<OperationCallback>.Get(out var started);
+                using var _2 = ListPool<Task>.Get(out var tasks);
+                AsyncScreenGroup<TScreen, Task>.StartOperationCallbacks(operation, started, tasks, token);
+
+                for (var i = 0; i < tasks.Count; i++)
+                {
+                    try
+                    {
+                        await tasks[i];
+                    }
+                    catch (Exception exception)
+                    {
+                        operation.AddCallbackException(started[i], exception, token);
+                    }
+                }
             }
             finally
             {
@@ -72,43 +90,6 @@ namespace Rayleigh.Sklo.Async.Tasks
             {
                 group.FinishDestroy();
             }
-        }
-
-        /// <summary>
-        /// Awaits every callback, even after one of them fails, so the operation never ends while a callback is
-        /// still running. Then rethrows the first exception of a failed callback or, if none failed, the first
-        /// <see cref="OperationCanceledException"/>.
-        /// </summary>
-        /// <remarks>
-        /// The callbacks are already running, so awaiting them one by one takes as long as awaiting them together.
-        /// Each task is awaited exactly once, which pooled task types require.
-        /// </remarks>
-        private static async Task WhenAll(List<Task> tasks)
-        {
-            Exception fault = null;
-            OperationCanceledException cancellation = null;
-            
-            for (var i = 0; i < tasks.Count; i++)
-            {
-                try
-                {
-                    await tasks[i];
-                }
-                catch (OperationCanceledException exception)
-                {
-                    cancellation ??= exception;
-                }
-                catch (Exception exception)
-                {
-                    // TODO: pass the faults after the first one to the error reporting API once it exists.
-                    // Don't log them: the library leaves logging to its users.
-                    fault ??= exception;
-                }
-            }
-
-            var error = fault ?? cancellation;
-            if (error is not null)
-                ExceptionDispatchInfo.Capture(error).Throw();
         }
     }
 }

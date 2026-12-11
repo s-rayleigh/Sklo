@@ -115,4 +115,16 @@ namespace Rayleigh.Sklo.Tests.Async.Awaitables
             throw new InvalidOperationException("show failed");
         }
     }
+
+    /// <summary>
+    /// Its OnShow throws before returning, without starting an asynchronous callback.
+    /// </summary>
+    public sealed class EagerThrowingScreen : TestScreen
+    {
+        protected override void OnCompose(ScreenCompositor<AsyncScreenLayer> compositor) =>
+            compositor.AddLayer<LayerN>();
+
+        protected override Awaitable OnShow(CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("eager show failed");
+    }
 }
