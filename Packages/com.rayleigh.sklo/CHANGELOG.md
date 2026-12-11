@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-11
+
 ### Added
 
 - Awaitable flavour (`Rayleigh.Sklo.Async.Awaitables` assembly) built on Unity's `Awaitable`, with the same API as the Task and UniTask flavours. It compiles only in Unity 6 and newer; in older versions the assembly is skipped.
@@ -161,7 +163,8 @@ First tagged release.
 - `ToggleBack` behaviour.
 - A leak in the async screen manager.
 
-[Unreleased]: https://github.com/s-rayleigh/Sklo/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/s-rayleigh/Sklo/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/s-rayleigh/Sklo/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/s-rayleigh/Sklo/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/s-rayleigh/Sklo/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/s-rayleigh/Sklo/compare/v0.3.0...v0.3.1

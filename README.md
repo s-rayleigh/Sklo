@@ -15,6 +15,7 @@ A *screen* is a plain C# class that declares which *layers* it consists of. Each
 - Shared transitional layers stay on screen during a switch and get a transition callback instead of being recreated
 - Back navigation through the history of a slot
 - Typed arguments for screens and layers
+- Events reporting exceptions thrown by screen and layer callbacks
 - Sync API plus async variants for [Task](https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task?view=netstandard-2.1), [UniTask](https://github.com/Cysharp/UniTask), and [Awaitables](https://docs.unity.com/en-us/engine/6000.0/script-reference/unityengine/awaitable), with cancellation support
 - Pluggable layer view source (plain prefabs by default; Addressables, pooling, etc. via a custom provider)
 
@@ -39,7 +40,7 @@ Each [release](https://github.com/s-rayleigh/Sklo/releases) has the package atta
 Unity references the tarball by its path. You can also add it to `Packages/manifest.json` yourself (the path is relative to the `Packages` folder):
 
 ```json
-"com.rayleigh.sklo": "file:../LocalPackages/com.rayleigh.sklo-0.5.0.tgz"
+"com.rayleigh.sklo": "file:../LocalPackages/com.rayleigh.sklo-0.5.1.tgz"
 ```
 
 To update, download the newer tarball and point the reference at it.
@@ -49,7 +50,7 @@ To update, download the newer tarball and point the reference at it.
 Open *Package Manager → + → Install package from git URL…* and enter:
 
 ```
-https://github.com/s-rayleigh/Sklo.git?path=Packages/com.rayleigh.sklo#v0.5.0
+https://github.com/s-rayleigh/Sklo.git?path=Packages/com.rayleigh.sklo#v0.5.1
 ```
 
 The part after `#` is the release tag. Without it, the package follows the `main` branch, which may contain unreleased changes. To update, change the tag in `Packages/manifest.json`.
@@ -59,6 +60,7 @@ The part after `#` is the release tag. Without it, the package follows the `main
 The UniTask variant of the async API becomes available automatically when the [`com.cysharp.unitask`](https://github.com/Cysharp/UniTask) package is installed.
 
 ### Awaitable support
+
 The Awaitable variant of the async API becomes available automatically in Unity 6 or newer.
 
 ## Main components
