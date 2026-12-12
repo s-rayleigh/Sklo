@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Rayleigh.Sklo.Callbacks;
 using Rayleigh.Sklo.Layers;
@@ -44,6 +45,7 @@ namespace Rayleigh.Sklo.ScreenGroups
                 throw new InvalidOperationException("Cannot destroy a group while an operation is in progress.");
 
             BeginDestroy();
+            Exception statusError;
             try
             {
                 var operation = BeginDestroyHide();
@@ -52,8 +54,12 @@ namespace Rayleigh.Sklo.ScreenGroups
             }
             finally
             {
-                FinishDestroy();
+                statusError = FinishDestroy();
             }
+
+            // Not reached when hiding failed: that exception takes priority.
+            if (statusError is not null)
+                ExceptionDispatchInfo.Capture(statusError).Throw();
         }
 
         internal override void DestroyOnDispose()

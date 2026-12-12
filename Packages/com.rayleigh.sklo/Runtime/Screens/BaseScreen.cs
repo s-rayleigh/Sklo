@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using Rayleigh.Sklo.Layers;
@@ -13,8 +14,25 @@ namespace Rayleigh.Sklo.Screens
         /// A screen has at most one layer of each type.
         /// </summary>
         internal readonly List<BaseScreenLayer> OrderedLayers = new();
-        
-        public bool Displayed { get; protected set; }
+
+        /// <summary>
+        /// Where the screen is in its lifetime.
+        /// </summary>
+        /// <remarks>
+        /// Set by the screen group before any status change notification is sent.
+        /// </remarks>
+        public ScreenStatus Status { get; internal set; }
+
+        /// <summary>
+        /// The screen is showing, shown or hiding.
+        /// </summary>
+        public bool IsActive => Status is ScreenStatus.Showing or ScreenStatus.Shown or ScreenStatus.Hiding;
+
+        /// <summary>
+        /// Raised when <see cref="Status"/> changes, after <see cref="OnStatusChanged"/>. See
+        /// <see cref="ScreenStatus"/> for when each status is set and how handlers affect the operation.
+        /// </summary>
+        public event Action<ScreenStatusChange> StatusChanged;
 
         /// <summary>
         /// Group the screen is displayed in, or null if the screen is not displayed.
@@ -29,8 +47,6 @@ namespace Rayleigh.Sklo.Screens
         internal BaseScreenGroup GroupInternal { get; set; }
         
         public RectTransform ParentContainer { get; internal set; }
-        
-        public bool Destroyed { get; private set; }
 
         /// <summary>
         /// Layers of the screen, back to front.
@@ -46,7 +62,35 @@ namespace Rayleigh.Sklo.Screens
         {
             ParentContainer = parent;
         }
-        
+
+        /// <summary>
+        /// Called when <see cref="Status"/> changes, after it is set and before <see cref="StatusChanged"/> is
+        /// raised. See <see cref="ScreenStatus"/> for when each status is set and how an override affects the
+        /// operation.
+        /// </summary>
+        protected virtual void OnStatusChanged(ScreenStatusChange change)
+        {
+        }
+
+        /// <summary>
+        /// Sets the status and notifies about the change.
+        /// </summary>
+        internal void ChangeStatus(ScreenStatus status)
+        {
+            var change = new ScreenStatusChange(this, Status, status);
+            Status = status;
+            NotifyStatusChanged(change);
+        }
+
+        /// <summary>
+        /// Calls <see cref="OnStatusChanged"/> and raises <see cref="StatusChanged"/> for a status that is already set.
+        /// </summary>
+        internal void NotifyStatusChanged(in ScreenStatusChange change)
+        {
+            OnStatusChanged(change);
+            StatusChanged?.Invoke(change);
+        }
+
         /// <summary>
         /// Gets the layer of exactly the given type.
         /// </summary>
@@ -88,6 +132,21 @@ namespace Rayleigh.Sklo.Screens
             if (ReferenceEquals(other, this))
                 return true;
             return this is not IScreenArgsReceiver receiver || receiver.ArgsEqual((IScreenArgsReceiver)other);
+        }
+        
+        /// <summary>
+        /// Throws if the screen is not in the <see cref="ScreenStatus.Shown"/> status.
+        /// </summary>
+        /// <remarks>
+        /// Used to prevent hiding a screen that is not shown.
+        /// </remarks>
+        internal void ThrowIfNotShown()
+        {
+            if (Status is ScreenStatus.Shown)
+                return;
+            throw new InvalidOperationException(
+                $"Cannot hide the screen because it is '{Status}'. " +
+                $"Only a '{nameof(ScreenStatus.Shown)}' screen can be hidden.");
         }
     }
 }

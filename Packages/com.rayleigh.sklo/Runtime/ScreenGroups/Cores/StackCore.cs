@@ -54,7 +54,7 @@ namespace Rayleigh.Sklo.ScreenGroups.Cores
             try
             {
                 operation.ContainersToDestroy.Add(top.ParentContainer);
-                Group.BeginHideScreenInternal(operation, top);
+                Group.BeginHideScreenInternal(operation, top, ScreenStatus.Discarded);
             }
             catch
             {
@@ -81,7 +81,7 @@ namespace Rayleigh.Sklo.ScreenGroups.Cores
             ScreenList[ScreenList.Count - 1] = screen;
             try
             {
-                Group.BeginHideScreenInternal(operation, top);
+                Group.BeginHideScreenInternal(operation, top, ScreenStatus.Discarded);
                 Group.BeginShowScreenInternal(operation, screen, container);
             }
             catch

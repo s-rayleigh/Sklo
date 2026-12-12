@@ -4,6 +4,7 @@ using System.Linq;
 using NUnit.Framework;
 using Rayleigh.Sklo.ScreenGroups;
 using Rayleigh.Sklo.ScreenManagers;
+using Rayleigh.Sklo.Screens;
 using UnityEngine;
 
 namespace Rayleigh.Sklo.Tests
@@ -84,8 +85,24 @@ namespace Rayleigh.Sklo.Tests
             };
             main.SwitchTo<ScreenN>();
             Assert.AreEqual(1, overlays.Screens.Count);
-            main.AfterScreenShow += _ => Assert.Throws<InvalidOperationException>(() => main.SwitchTo<ScreenAB>());
-            main.SwitchTo<OtherN>();
+        }
+
+        [Test]
+        public void NestedOperationInSameGroupFromAfterEvent()
+        {
+            var main = Manager.AddSlot();
+            ScreenAB nested = null;
+            // The screen "after" events are raised once the operation has ended, so the group is not busy.
+            main.AfterScreenShow += s =>
+            {
+                if (s is ScreenN)
+                    nested = main.SwitchTo<ScreenAB>();
+            };
+            var first = main.SwitchTo<ScreenN>();
+            Assert.IsNotNull(nested);
+            Assert.AreSame(nested, main.Current);
+            Assert.AreEqual(ScreenStatus.InHistory, first.Status);
+            Assert.IsFalse(main.IsBusy);
         }
     }
 }

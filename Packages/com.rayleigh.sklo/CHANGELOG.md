@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `BaseScreen.Status`, a `ScreenStatus` that describes where a screen is in its lifetime: `Created`, `Showing`, `Shown`, `Hiding`, `InHistory` (hidden and kept in a slot's history, so `Back` can show it again) or `Discarded` (hidden for good, or never shown because its show was aborted). Statuses are set in every flavour, and an aborted operation still moves each of its screens out of `Showing` and `Hiding`.
+- `BaseScreen.StatusChanged` event and `OnStatusChanged` virtual method, called with a `ScreenStatusChange` (screen, previous and current status, with `Deconstruct` overloads for positional patterns). `Showing` and `Hiding` are notified when the operation begins, before the group's "before" events; a handler that throws aborts the operation. The final statuses are notified once the operation has ended, all of them set before the first one is notified. Exceptions of handlers are rethrown to the caller of the operation.
+- `BaseScreen.IsActive`: the screen is showing, shown or hiding.
+
+### Changed
+
+- `AfterScreenShow` and `AfterScreenHide` (groups and managers) are raised once the operation has ended, after the status notifications, so their handlers can start the next operation in the same group. The layer "after" events are raised where they were.
+- `Screen.Hide()`, `AsyncScreen.Hide(...)` and set groups' `Hide(screen)` throw `InvalidOperationException` unless the screen is `Shown`. Set groups' `HideAll` throws if any of their screens is still showing, instead of hiding it while its show is running.
+
+### Removed
+
+- `BaseScreen.Displayed`. Use `Status == ScreenStatus.Shown`, or `IsActive`.
+- `BaseScreen.Destroyed`, which was never set. Use `Status == ScreenStatus.Discarded`.
+
 ## [0.5.1] - 2026-12-11
 
 ### Added

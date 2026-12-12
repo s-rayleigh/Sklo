@@ -39,16 +39,24 @@ namespace Rayleigh.Sklo.ScreenGroups.Cores
         /// <summary>
         /// Clears the state that is left after all screens are hidden, such as history.
         /// </summary>
-        public virtual void Clear()
+        /// <param name="discarded">Receives the screens dropped from that state.</param>
+        public virtual void Clear(List<BaseScreen> discarded)
         {
         }
 
+        /// <summary>
+        /// Throws unless the screen can be shown: only a <see cref="ScreenStatus.Created"/> screen can.
+        /// </summary>
         protected static void ThrowIfCannotShow(BaseScreen screen)
         {
             if (screen is null)
                 throw new ArgumentNullException(nameof(screen));
-            if (screen.GroupInternal is not null)
-                throw new InvalidOperationException("The screen is already displayed.");
+            if (screen.Status != ScreenStatus.Created)
+            {
+                throw new InvalidOperationException(
+                    $"Cannot show the screen because it is {screen.Status}. Only a new screen can be shown.");
+            }
+
             ScreenArgs.ThrowIfMissing(screen);
         }
 
@@ -62,7 +70,12 @@ namespace Rayleigh.Sklo.ScreenGroups.Cores
             if (ScreenList.Count == 0)
                 return null;
 
-            var operation = Group.BeginOperation(exclusive, forDestroy);
+            Group.ThrowIfCannotBeginOperation(exclusive, forDestroy);
+            // Check every screen first, so the group doesn't hide some of them and skip the rest.
+            for (var i = 0; i < ScreenList.Count; i++)
+                ScreenList[i].ThrowIfNotShown();
+
+            var operation = Group.BeginOperation(exclusive, forDestroy, validate: false);
             try
             {
                 for (var i = ScreenList.Count - 1; i >= 0; i--)
@@ -70,7 +83,7 @@ namespace Rayleigh.Sklo.ScreenGroups.Cores
                     var screen = ScreenList[i];
                     ScreenList.RemoveAt(i);
                     operation.ContainersToDestroy.Add(screen.ParentContainer);
-                    Group.BeginHideScreenInternal(operation, screen);
+                    Group.BeginHideScreenInternal(operation, screen, ScreenStatus.Discarded);
                 }
             }
             catch

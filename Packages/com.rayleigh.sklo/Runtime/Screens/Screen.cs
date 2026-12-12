@@ -11,30 +11,23 @@ namespace Rayleigh.Sklo.Screens
         /// in a set it hides this screen.
         /// </summary>
         /// <exception cref="InvalidOperationException">
-        /// The screen is not displayed, or it is in a stack and it is not the top screen.
+        /// The screen is not <see cref="ScreenStatus.Shown"/>, or it is in a stack and it is not the top screen.
         /// </exception>
         public void Hide()
         {
+            ThrowIfNotShown();
             if (GroupInternal is not ISyncScreenGroup group)
                 throw new InvalidOperationException("The screen is not displayed in a group.");
             group.HideScreen(this);
         }
 
-        internal void NotifyShown()
-        {
-            Displayed = true;
-            OnShow();
-        }
+        internal void NotifyShown() => OnShow();
 
         protected virtual void OnShow()
         {
         }
 
-        internal void NotifyHidden()
-        {
-            Displayed = false;
-            OnHide();
-        }
+        internal void NotifyHidden() => OnHide();
 
         protected virtual void OnHide()
         {

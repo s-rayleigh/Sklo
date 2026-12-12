@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using Rayleigh.Sklo.Callbacks;
 using Rayleigh.Sklo.ScreenManagers;
+using Rayleigh.Sklo.Screens;
 
 namespace Rayleigh.Sklo.Tests
 {
@@ -58,7 +59,7 @@ namespace Rayleigh.Sklo.Tests
             // The operation completed.
             Assert.IsInstanceOf<ScreenAB>(main.Current);
             Assert.IsFalse(main.IsBusy);
-            Assert.IsFalse(old.Displayed);
+            Assert.AreEqual(ScreenStatus.InHistory, old.Status);
             CollectionAssert.AreEqual(new[] { "LoggingScreen.AfterShow", "ScreenAB.AfterShow" }, events);
             Log.Faults.Clear();
             main.Hide();

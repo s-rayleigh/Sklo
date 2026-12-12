@@ -234,6 +234,9 @@ namespace Rayleigh.Sklo.ScreenGroups
 
             ApplyLayerOrder(operation);
 
+            // A handler that throws aborts the operation, and the screen becomes discarded.
+            screen.ChangeStatus(ScreenStatus.Showing);
+
             for (var i = 0; i < layers.Count; i++)
                 RaiseBeforeLayerShow(layers[i]);
 
@@ -299,11 +302,17 @@ namespace Rayleigh.Sklo.ScreenGroups
             }
         }
 
-        internal void BeginHideScreenInternal(ScreenOperation operation, BaseScreen screen)
+        /// <param name="operation">The operation.</param>
+        /// <param name="screen">The screen to hide. It must be <see cref="ScreenStatus.Shown"/>.</param>
+        /// <param name="finalStatus">The status the screen gets when the operation ends.</param>
+        internal void BeginHideScreenInternal(ScreenOperation operation, BaseScreen screen, ScreenStatus finalStatus)
         {
-            operation.HiddenScreens.Add(screen);
+            operation.HiddenScreens.Add((screen, finalStatus));
 
-            var start = operation.HiddenLayers.Count;
+            // The method can be used multiple times during the same operation, so we store the index of the first
+            // layer for which to raise the BeforeLayerHide event.
+            var firstLayerIndex = operation.HiddenLayers.Count;
+            
             foreach (var layer in screen.OrderedLayers)
             {
                 operation.HiddenLayers.Add(layer);
@@ -313,16 +322,20 @@ namespace Rayleigh.Sklo.ScreenGroups
 
             screen.OrderedLayers.Clear();
 
-            for (var i = start; i < operation.HiddenLayers.Count; i++)
+            // The layers already belong to the operation, so they are released if a handler aborts it.
+            screen.ChangeStatus(ScreenStatus.Hiding);
+
+            for (var i = firstLayerIndex; i < operation.HiddenLayers.Count; i++)
                 RaiseBeforeLayerHide(operation.HiddenLayers[i]);
 
             RaiseBeforeScreenHide(screen);
         }
 
         /// <summary>
-        /// Raises the "after" events, releases layers that were not reused, ends the operation and reports the
-        /// failed callbacks. Then throws the first exception of a failed callback or a handler, or, if there is
-        /// none, the first <see cref="OperationCanceledException"/>.
+        /// Raises the layer "after" events, releases layers that were not reused, ends the operation, sets and
+        /// notifies the final statuses of its screens, raises the screen "after" events and reports the failed
+        /// callbacks. Then throws the first exception of a failed callback or a handler, or, if there is none,
+        /// the first <see cref="OperationCanceledException"/>.
         /// </summary>
         /// <remarks>
         /// The callbacks must have finished and stored their exceptions in the operation.
@@ -330,9 +343,10 @@ namespace Rayleigh.Sklo.ScreenGroups
         internal void EndOperation(ScreenOperation operation)
         {
             Exception afterEventError = null;
+            
             try
             {
-                RaiseAfterEvents(operation);
+                RaiseAfterLayerEvents(operation);
             }
             catch (Exception exception)
             {
@@ -340,9 +354,11 @@ namespace Rayleigh.Sklo.ScreenGroups
             }
 
             operation.TakeCallbackExceptions(out var failures, out var cancellation);
+            
             try
             {
-                var handlerError = CompleteOperation(operation, failures);
+                var (completionError, handlerError) = CompleteOperation(operation, failures, false);
+                afterEventError ??= completionError;
 
                 Exception error = null;
                 if (failures is not null)
@@ -377,26 +393,42 @@ namespace Rayleigh.Sklo.ScreenGroups
                 error = candidate;
         }
 
-        private void RaiseAfterEvents(ScreenOperation operation)
+        /// <summary>
+        /// Raises the "after" events of the layers. They are raised before the hidden layers are released,
+        /// while the operation is still in progress.
+        /// </summary>
+        private void RaiseAfterLayerEvents(ScreenOperation operation)
         {
-            var shownScreen = operation.ShownScreen;
-            if (shownScreen is not null)
+            if (operation.ShownScreen is not null)
             {
                 for (var i = 0; i < operation.ShownLayers.Count; i++)
                     RaiseAfterLayerShow(operation.ShownLayers[i]);
-                RaiseAfterScreenShow(shownScreen);
             }
 
             for (var i = 0; i < operation.HiddenLayers.Count; i++)
                 RaiseAfterLayerHide(operation.HiddenLayers[i]);
-            for (var i = 0; i < operation.HiddenScreens.Count; i++)
-                RaiseAfterScreenHide(operation.HiddenScreens[i]);
+        }
+
+        /// <summary>
+        /// Raises the "after" events of the screens once the operation has ended.
+        /// </summary>
+        private void RaiseAfterScreenEvents(BaseScreen shownScreen, List<BaseScreen> hiddenScreens)
+        {
+            if (shownScreen is not null)
+                RaiseAfterScreenShow(shownScreen);
+            for (var i = 0; i < hiddenScreens.Count; i++)
+                RaiseAfterScreenHide(hiddenScreens[i]);
         }
 
         /// <summary>
         /// Ends an operation whose Begin failed. Releases the layers of the screen that failed to show
-        /// together with the returned layers, without raising "after" events.
+        /// together with the returned layers, without raising "after" events. The screen that failed to show
+        /// becomes <see cref="ScreenStatus.Discarded"/>, and the hidden screens get their final statuses.
         /// </summary>
+        /// <remarks>
+        /// The caller rethrows the exception that made Begin fail, so exceptions of the status handlers are
+        /// dropped, the same way an exception of a lower priority is dropped by <see cref="EndOperation"/>.
+        /// </remarks>
         internal void AbortOperation(ScreenOperation operation)
         {
             var shownScreen = operation.ShownScreen;
@@ -407,28 +439,51 @@ namespace Rayleigh.Sklo.ScreenGroups
                 if (shownScreen.GroupInternal == this)
                     shownScreen.GroupInternal = null;
                 shownScreen.ParentContainer = null;
+
+                operation.ShownScreen = null;
+                operation.DiscardedScreens.Add(shownScreen);
             }
 
-            CompleteOperation(operation, null);
+            CompleteOperation(operation, null, true);
         }
 
         /// <summary>
-        /// Releases the operation's layers and containers, ends it and reports the failed callbacks before
-        /// notifying that the operation has ended.
+        /// Releases the operation's layers and containers and ends it. Then sets and notifies the final statuses
+        /// of its screens, raises the screen "after" events unless the operation was aborted, and reports the
+        /// failed callbacks, before notifying that the operation has ended.
         /// </summary>
+        /// <param name="operation">The operation. It is released to the pool.</param>
         /// <param name="failures">Failed callbacks taken from the operation, or null.</param>
-        /// <returns>The first exception thrown by a handler of the failure events, or null.</returns>
-        private Exception CompleteOperation(ScreenOperation operation,
-            List<(OperationCallback Callback, Exception Exception)> failures)
+        /// <param name="aborted">Whether the Begin of the operation failed.</param>
+        /// <returns>
+        /// The first exception thrown by a status handler or a handler of the screen "after" events, and the first
+        /// exception thrown by a handler of the failure events, or nulls.
+        /// </returns>
+        private (Exception AfterError, Exception HandlerError) CompleteOperation(ScreenOperation operation,
+            List<(OperationCallback Callback, Exception Exception)> failures, bool aborted)
         {
-            Exception handlerError = null;
+            // The operation is released to the pool before the operation counter is decremented, so everything
+            // used after that is copied out of it first.
+            using var _1 = ListPool<ScreenStatusChange>.Get(out var statusChanges);
+            using var _2 = ListPool<BaseScreen>.Get(out var hiddenScreens);
+            CollectStatusChanges(operation, statusChanges);
+            var shownScreen = operation.ShownScreen;
+            
+            if (!aborted)
+            {
+                for (var i = 0; i < operation.HiddenScreens.Count; i++)
+                    hiddenScreens.Add(operation.HiddenScreens[i].Screen);
+            }
+
+            Exception afterError = null, handlerError = null;
+            
             try
             {
                 LayerManager.ReleaseAll(operation.ReturnedLayers);
 
                 for (var i = 0; i < operation.HiddenScreens.Count; i++)
                 {
-                    var screen = operation.HiddenScreens[i];
+                    var screen = operation.HiddenScreens[i].Screen;
                     if (screen.GroupInternal == this)
                         screen.GroupInternal = null;
                     screen.ParentContainer = null;
@@ -446,14 +501,96 @@ namespace Rayleigh.Sklo.ScreenGroups
             {
                 ScreenOperation.Release(operation);
                 _operationCount--;
-                // The operation has ended, so handlers can start the next one. For example, to hide a broke screen.
-                // Queues and blocked groups are notified after them.
+
+                // The operation has ended, so handlers can start the next one. For example, to show the next screen
+                // or to hide a broken one. Queues and blocked groups are notified after them.
+                ApplyStatusChanges(statusChanges);
+                afterError = NotifyStatusChanges(statusChanges);
+
+                if (!aborted)
+                {
+                    try
+                    {
+                        RaiseAfterScreenEvents(shownScreen, hiddenScreens);
+                    }
+                    catch (Exception exception)
+                    {
+                        afterError ??= exception;
+                    }
+                }
+
                 if (failures is not null)
                     handlerError = RaiseCallbackFailed(failures);
                 OnOperationEnded();
             }
 
-            return handlerError;
+            return (afterError, handlerError);
+        }
+
+        /// <summary>
+        /// Adds the final status of each screen of the operation in the order they are notified: the shown screen,
+        /// the hidden screens and then the discarded screens. An operation only finishes the transitions it started.
+        /// </summary>
+        private static void CollectStatusChanges(ScreenOperation operation, List<ScreenStatusChange> changes)
+        {
+            if (operation.ShownScreen?.Status is ScreenStatus.Showing)
+                changes.Add(new ScreenStatusChange(operation.ShownScreen, ScreenStatus.Showing, ScreenStatus.Shown));
+
+            for (var i = 0; i < operation.HiddenScreens.Count; i++)
+            {
+                var (screen, finalStatus) = operation.HiddenScreens[i];
+                if (screen.Status is ScreenStatus.Hiding)
+                    changes.Add(new ScreenStatusChange(screen, ScreenStatus.Hiding, finalStatus));
+            }
+
+            for (var i = 0; i < operation.DiscardedScreens.Count; i++)
+            {
+                var screen = operation.DiscardedScreens[i];
+                if (screen.Status is not ScreenStatus.Discarded)
+                    changes.Add(new ScreenStatusChange(screen, screen.Status, ScreenStatus.Discarded));
+            }
+        }
+
+        /// <summary>
+        /// Sets the statuses before any of them is notified. A change whose screen is no longer in its previous
+        /// status is removed, so a screen is never moved out of a status it is not in.
+        /// </summary>
+        private static void ApplyStatusChanges(List<ScreenStatusChange> changes)
+        {
+            var count = 0;
+            for (var i = 0; i < changes.Count; i++)
+            {
+                var change = changes[i];
+                if (change.Screen.Status != change.Previous)
+                    continue;
+                change.Screen.Status = change.Current;
+                changes[count++] = change;
+            }
+
+            changes.RemoveRange(count, changes.Count - count);
+        }
+
+        /// <summary>
+        /// Notifies each change, even after a handler throws.
+        /// </summary>
+        /// <returns>The first exception thrown by a handler, or null.</returns>
+        private static Exception NotifyStatusChanges(List<ScreenStatusChange> changes)
+        {
+            Exception error = null;
+            
+            for (var i = 0; i < changes.Count; i++)
+            {
+                try
+                {
+                    changes[i].Screen.NotifyStatusChanged(changes[i]);
+                }
+                catch (Exception exception)
+                {
+                    error ??= exception;
+                }
+            }
+
+            return error;
         }
 
         private void OnOperationEnded()
@@ -537,11 +674,30 @@ namespace Rayleigh.Sklo.ScreenGroups
 
         /// <summary>
         /// Unregisters the group from the groups it blocks and from the manager, and destroys its container.
+        /// Screens left in the group's state, such as a slot's history, become <see cref="ScreenStatus.Discarded"/>
+        /// and are notified once the group is destroyed.
         /// </summary>
-        internal void FinishDestroy()
+        /// <returns>
+        /// The first exception thrown by a status handler, or null. The caller rethrows it, unless the hide
+        /// operation of the destroy failed.
+        /// </returns>
+        internal Exception FinishDestroy()
         {
             _state = State.Destroyed;
-            Core.Clear();
+
+            using var _1 = ListPool<BaseScreen>.Get(out var discarded);
+            using var _2 = ListPool<ScreenStatusChange>.Get(out var statusChanges);
+            
+            Core.Clear(discarded);
+            
+            for (var i = 0; i < discarded.Count; i++)
+            {
+                var screen = discarded[i];
+                if (screen.Status is not ScreenStatus.Discarded)
+                    statusChanges.Add(new ScreenStatusChange(screen, screen.Status, ScreenStatus.Discarded));
+            }
+
+            ApplyStatusChanges(statusChanges);
 
             for (var i = 0; i < _blockers.Count; i++)
                 _blockers[i]._blocked.Remove(this);
@@ -562,6 +718,8 @@ namespace Rayleigh.Sklo.ScreenGroups
 
             if (Container)
                 Object.Destroy(Container.gameObject);
+
+            return NotifyStatusChanges(statusChanges);
         }
 
         /// <summary>

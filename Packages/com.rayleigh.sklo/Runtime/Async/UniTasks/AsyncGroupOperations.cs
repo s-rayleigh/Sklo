@@ -2,6 +2,7 @@
 // Edit that file and rerun the script instead of this one.
 
 using System;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using Rayleigh.Sklo.Callbacks;
@@ -76,6 +77,7 @@ namespace Rayleigh.Sklo.Async.UniTasks
             CancellationToken cancellationToken) where TScreen : BaseScreen
         {
             group.BeginDestroy();
+            Exception statusError;
             try
             {
                 // Apply the token to the operation in progress too.
@@ -91,8 +93,12 @@ namespace Rayleigh.Sklo.Async.UniTasks
             }
             finally
             {
-                group.FinishDestroy();
+                statusError = group.FinishDestroy();
             }
+
+            // Not reached when hiding failed: that exception takes priority.
+            if (statusError is not null)
+                ExceptionDispatchInfo.Capture(statusError).Throw();
         }
     }
 }

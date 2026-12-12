@@ -22,9 +22,17 @@ namespace Rayleigh.Sklo
             actionOnRelease: operation => operation.Clear());
 
         /// <summary>
-        /// Screens hidden by the operation, in the order they are hidden.
+        /// Screens hidden by the operation, in the order they are hidden, and the status each one gets when the
+        /// operation ends.
         /// </summary>
-        public readonly List<BaseScreen> HiddenScreens = new();
+        public readonly List<(BaseScreen Screen, ScreenStatus FinalStatus)> HiddenScreens = new();
+
+        /// <summary>
+        /// Screens that leave the operation without being hidden by it: history entries dropped by a slot and the
+        /// shown screen of an aborted operation. They become <see cref="ScreenStatus.Discarded"/> when the operation
+        /// ends.
+        /// </summary>
+        public readonly List<BaseScreen> DiscardedScreens = new();
 
         /// <summary>
         /// All layers of the hidden screens, back to front, including the ones reused by the shown screen.
@@ -52,6 +60,10 @@ namespace Rayleigh.Sklo
         /// </summary>
         public readonly List<RectTransform> ContainersToDestroy = new();
 
+        /// <summary>
+        /// The screen shown by the operation, or null. It becomes <see cref="ScreenStatus.Shown"/> when the operation
+        /// ends. An aborted operation moves it to <see cref="DiscardedScreens"/>.
+        /// </summary>
         public BaseScreen ShownScreen;
 
         /// <summary>
@@ -84,7 +96,7 @@ namespace Rayleigh.Sklo
         public void GetCallbacks(List<OperationCallback> callbacks)
         {
             for (var i = 0; i < HiddenScreens.Count; i++)
-                callbacks.Add(OperationCallback.ForScreen(CallbackKind.Hide, HiddenScreens[i]));
+                callbacks.Add(OperationCallback.ForScreen(CallbackKind.Hide, HiddenScreens[i].Screen));
             if (ShownScreen is not null)
                 callbacks.Add(OperationCallback.ForScreen(CallbackKind.Show, ShownScreen));
 
@@ -152,6 +164,7 @@ namespace Rayleigh.Sklo
 
             _cancellation = null;
             HiddenScreens.Clear();
+            DiscardedScreens.Clear();
             HiddenLayers.Clear();
             ReturnedLayers.Clear();
             ShownLayers.Clear();

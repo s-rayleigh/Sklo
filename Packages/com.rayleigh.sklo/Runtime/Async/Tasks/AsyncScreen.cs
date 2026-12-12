@@ -13,24 +13,19 @@ namespace Rayleigh.Sklo.Async.Tasks
         /// </summary>
         /// <param name="cancellationToken">Makes the callbacks finish immediately.</param>
         /// <exception cref="InvalidOperationException">
-        /// The screen is not displayed, or it is in a stack and it is not the top screen.
+        /// The screen is not <see cref="ScreenStatus.Shown"/>, or it is in a stack and it is not the top screen.
         /// </exception>
-        public Task Hide(CancellationToken cancellationToken = default) =>
-            GroupInternal is IAsyncScreenGroup group
+        public Task Hide(CancellationToken cancellationToken = default)
+        {
+            ThrowIfNotShown();
+            return GroupInternal is IAsyncScreenGroup group
                 ? group.HideScreen(this, cancellationToken)
                 : throw new InvalidOperationException("The screen is not displayed in a group.");
-
-        internal Task NotifyShown(CancellationToken cancellationToken)
-        {
-            Displayed = true;
-            return OnShow(cancellationToken);
         }
 
-        internal Task NotifyHidden(CancellationToken cancellationToken)
-        {
-            Displayed = false;
-            return OnHide(cancellationToken);
-        }
+        internal Task NotifyShown(CancellationToken cancellationToken) => OnShow(cancellationToken);
+
+        internal Task NotifyHidden(CancellationToken cancellationToken) => OnHide(cancellationToken);
         
         /// <summary>
         /// Called when the screen is being shown. Override it to play an appearance animation
