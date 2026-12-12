@@ -6,6 +6,7 @@ using System.Collections;
 using System.Linq;
 using System.Threading;
 using NUnit.Framework;
+using Rayleigh.Sklo.Screens;
 using UnityEngine.TestTools;
 
 namespace Rayleigh.Sklo.Tests.Async.UniTasks
@@ -40,7 +41,7 @@ namespace Rayleigh.Sklo.Tests.Async.UniTasks
             var screen = Result(show);
             Assert.IsTrue(Calls.All.All(call => call.Finished && call.Token.IsCancellationRequested));
             Assert.AreSame(screen, main.Current);
-            Assert.IsTrue(screen.Displayed);
+            Assert.AreEqual(ScreenStatus.Shown, screen.Status);
             CollectionAssert.AreEqual(new[] { "ScreenA.AfterShow" }, events);
         }
 

@@ -5,6 +5,7 @@ using System;
 using System.Collections;
 using System.Linq;
 using NUnit.Framework;
+using Rayleigh.Sklo.Screens;
 using UnityEngine.TestTools;
 
 namespace Rayleigh.Sklo.Tests.Async.UniTasks
@@ -33,7 +34,7 @@ namespace Rayleigh.Sklo.Tests.Async.UniTasks
             Gates.Release("ScreenA.Show");
             yield return WaitFor(show);
             Assert.AreSame(screen, Result(show));
-            Assert.IsTrue(screen.Displayed);
+            Assert.AreEqual(ScreenStatus.Shown, screen.Status);
             Assert.IsFalse(main.IsBusy);
             CollectionAssert.AreEqual(new[] { "ScreenA.AfterShow" }, events);
         }
@@ -70,7 +71,7 @@ namespace Rayleigh.Sklo.Tests.Async.UniTasks
             Assert.AreSame(b, Result(switchTo));
             Assert.AreEqual(1, Provider.Released);
             Assert.IsNull(a.Group);
-            Assert.IsFalse(a.Displayed);
+            Assert.AreEqual(ScreenStatus.InHistory, a.Status);
         }
 
         [UnityTest]
@@ -98,7 +99,7 @@ namespace Rayleigh.Sklo.Tests.Async.UniTasks
             yield return WaitFor(hide);
             AssertSucceeded(hide);
             Assert.IsTrue(main.IsIdle);
-            Assert.IsFalse(screen.Displayed);
+            Assert.AreEqual(ScreenStatus.InHistory, screen.Status);
             Assert.AreEqual(Provider.Created, Provider.Released);
 
             // Hiding an empty slot does nothing.

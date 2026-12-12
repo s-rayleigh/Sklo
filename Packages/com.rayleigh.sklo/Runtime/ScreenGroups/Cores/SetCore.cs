@@ -69,13 +69,15 @@ namespace Rayleigh.Sklo.ScreenGroups.Cores
             var index = ScreenList.IndexOf(screen);
             if (index < 0)
                 throw new InvalidOperationException("The screen is not displayed in this group.");
+            // Set operations run concurrently, so the screen can still be showing.
+            screen.ThrowIfNotShown();
 
             var operation = Group.BeginOperation(exclusive: false);
             ScreenList.RemoveAt(index);
             try
             {
                 operation.ContainersToDestroy.Add(screen.ParentContainer);
-                Group.BeginHideScreenInternal(operation, screen);
+                Group.BeginHideScreenInternal(operation, screen, ScreenStatus.Discarded);
             }
             catch
             {

@@ -54,8 +54,9 @@ namespace Rayleigh.Sklo.ScreenGroups.Cores
         public override ScreenOperation BeginHideAll(bool forDestroy) =>
             Current is null ? null : Begin(null, excludeFromHistory: false, forDestroy);
 
-        public override void Clear()
+        public override void Clear(List<BaseScreen> discarded)
         {
+            discarded.AddRange(_history);
             _history.Clear();
             _currentExcludedFromHistory = false;
         }
@@ -70,24 +71,36 @@ namespace Rayleigh.Sklo.ScreenGroups.Cores
             if (current is not null && current.SameAs(screen))
                 return null;
 
+            // The history is updated before the operation begins, so the final statuses stay right if it aborts.
+            var currentFinalStatus = ScreenStatus.Discarded;
+            BaseScreen dropped = null;
             if (!forDestroy)
             {
                 if (_history.Count > 0 && _history[^1].SameAs(screen))
+                {
                     // Returned to the screen we have been before. Works like "back" and keeps duplicates out.
+                    dropped = _history[^1];
                     _history.RemoveAt(_history.Count - 1);
+                }
                 else if (current is not null && !_currentExcludedFromHistory)
+                {
                     // Store the screen so we can return to it.
                     _history.Add(current);
+                    currentFinalStatus = ScreenStatus.InHistory;
+                }
             }
 
             var operation = Group.BeginOperation(exclusive: true, forDestroy, validate: false);
+            // Going back shows the same instance that was dropped from the history, so it is not discarded.
+            if (dropped is not null && !ReferenceEquals(dropped, screen))
+                operation.DiscardedScreens.Add(dropped);
             try
             {
                 ScreenList.Clear();
                 _currentExcludedFromHistory = false;
 
                 if (current is not null)
-                    Group.BeginHideScreenInternal(operation, current);
+                    Group.BeginHideScreenInternal(operation, current, currentFinalStatus);
 
                 if (screen is not null)
                 {
