@@ -2,9 +2,6 @@
 
 A lightweight UI framework for Unity that simplifies composing screens out of reusable layers and switching between them.
 
-> [!WARNING]
-> Sklo is a work in progress. The API is unstable and may change significantly between versions.
-
 Requires Unity 2022.3 or newer.
 
 ## Assemblies

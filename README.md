@@ -1,9 +1,8 @@
 # Sklo
 
-A lightweight UI framework for Unity that simplifies composing screens out of reusable layers and switching between them.
+[![openupm](https://img.shields.io/npm/v/com.rayleigh.sklo?label=openupm&registry_uri=https://package.openupm.com)](https://openupm.com/packages/com.rayleigh.sklo/)
 
-> [!WARNING]
-> Sklo is a work in progress. The API is unstable and may change significantly between versions.
+A lightweight UI framework for Unity that simplifies composing screens out of reusable layers and switching between them.
 
 A *screen* is a plain C# class that declares which *layers* it consists of. Each layer is a piece of UI logic paired with a prefab view. Screens are shown in *screen groups* created by the screen manager, which reuse the layers that neighbouring screens share.
 
@@ -28,6 +27,35 @@ Sklo takes over that part. You describe what each screen consists of, and the fr
 ## Installation
 
 Requires Unity 2022.3 or newer.
+
+### From OpenUPM (recommended)
+
+With the [OpenUPM CLI](https://openupm.com/docs/getting-started-cli.html), run this in the project folder:
+
+```
+openupm add com.rayleigh.sklo
+```
+
+Without the CLI, add the registry and the package to `Packages/manifest.json`:
+
+```json
+{
+  "scopedRegistries": [
+    {
+      "name": "package.openupm.com",
+      "url": "https://package.openupm.com",
+      "scopes": [
+        "com.rayleigh.sklo"
+      ]
+    }
+  ],
+  "dependencies": {
+    "com.rayleigh.sklo": "0.5.2"
+  }
+}
+```
+
+If the manifest already has the OpenUPM registry, add `com.rayleigh.sklo` to its `scopes` instead of declaring the registry again. To update, select the new version in the Package Manager.
 
 ### From a tarball
 
@@ -55,13 +83,9 @@ https://github.com/s-rayleigh/Sklo.git?path=Packages/com.rayleigh.sklo#v0.5.2
 
 The part after `#` is the release tag. Without it, the package follows the `main` branch, which may contain unreleased changes. To update, change the tag in `Packages/manifest.json`.
 
-### UniTask support
+### UniTask and Awaitable support
 
-The UniTask variant of the async API becomes available automatically when the [`com.cysharp.unitask`](https://github.com/Cysharp/UniTask) package is installed.
-
-### Awaitable support
-
-The Awaitable variant of the async API becomes available automatically in Unity 6 or newer.
+The UniTask variant of the async API becomes available automatically when the [`com.cysharp.unitask`](https://github.com/Cysharp/UniTask) package is installed, and the Awaitable variant in Unity 6 or newer.
 
 ## Main components
 
@@ -77,7 +101,7 @@ The Awaitable variant of the async API becomes available automatically in Unity 
 | `ILayerViewProvider` | Supplies and releases view instances. `DefaultLayerViewProvider` instantiates from a list of prefabs. |
 | `AsyncScreen`, `AsyncScreenLayer`, `AsyncScreenManager`, `Async*Group` | Awaitable counterparts in `Rayleigh.Sklo.Async.Tasks`, `Rayleigh.Sklo.Async.UniTasks`, and `Rayleigh.Sklo.Async.Awaitables`. |
 
-## Usage
+## Getting Started
 
 Define a layer and its view, then put the view on a prefab:
 
@@ -139,6 +163,13 @@ rewards.Enqueue<RewardScreen>(priority: 10);
 ```
 
 More examples are in [Assets/Scripts/Examples](Assets/Scripts/Examples).
+
+## Planned features
+
+- UI events propagation
+- Typeless (anonymous) screens
+- Screen nesting
+- UI Toolkit support
 
 ## Name
 
