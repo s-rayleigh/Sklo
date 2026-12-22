@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-22
+
 ### Added
 
 - `BaseScreen.Status`, a `ScreenStatus` that describes where a screen is in its lifetime: `Created`, `Showing`, `Shown`, `Hiding`, `InHistory` (hidden and kept in a slot's history, so `Back` can show it again) or `Discarded` (hidden for good, or never shown because its show was aborted). Statuses are set in every flavour, and an aborted operation still moves each of its screens out of `Showing` and `Hiding`.
@@ -179,7 +181,8 @@ First tagged release.
 - `ToggleBack` behaviour.
 - A leak in the async screen manager.
 
-[Unreleased]: https://github.com/s-rayleigh/Sklo/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/s-rayleigh/Sklo/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/s-rayleigh/Sklo/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/s-rayleigh/Sklo/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/s-rayleigh/Sklo/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/s-rayleigh/Sklo/compare/v0.3.1...v0.4.0
